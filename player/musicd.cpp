@@ -1600,7 +1600,7 @@ void load_prefs(){
             const unsigned long r=std::strtoul(line+7,nullptr,10);
             if(r<=static_cast<unsigned>(ipc::Repeat::One))g_status.repeat=static_cast<ipc::Repeat>(r);
         }else if(!std::strncmp(line,"last_track=",11)){
-            std::snprintf(g_last_track,sizeof g_last_track,"%s",line+11);
+            std::snprintf(g_last_track,sizeof g_last_track,"%.511s",line+11);
         }
     }
     std::fclose(file);
@@ -2128,7 +2128,8 @@ int main(int argc,char** argv) {
     }
     load_radio_compatible_config();
     g_status.playback=ipc::Playback::Stopped; g_status.source=g_share.enabled?ipc::Source::Smb:ipc::Source::None;
-    g_status.independent_volume=50; g_volume_atomic.store(50,std::memory_order_relaxed);
+    const std::uint8_t default_vol=g_offline?100:50;
+    g_status.independent_volume=default_vol; g_volume_atomic.store(default_vol,std::memory_order_relaxed);
     if(!g_offline)load_prefs();
     g_status.sampled_at_ms=mono_ms();
     g_status.queue_count=0;g_status.library_count=0;
