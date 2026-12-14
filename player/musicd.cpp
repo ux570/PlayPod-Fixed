@@ -1826,7 +1826,19 @@ bool write_file_all(int fd,const void* data,std::size_t size) {
 bool provision_key() {
     if(read_existing_key(g_relay_key))return true;
     struct stat existing{};
-    if(::lstat(g_relay_key_path,&existing)==0||errno!=ENOENT)return false;
+    if(::lstat(g_relay_key_path,&existing)==0){
+        if(!S_ISREG(existing.st_mode)){
+            std::fprintf(stderr,"provision_key: existing key is not a regular file mode=%o\n",unsigned(existing.st_mode));
+            return false;
+        }
+        if(::unlink(g_relay_key_path)!=0){
+            std::fprintf(stderr,"provision_key: unlink stale key failed errno=%d\n",errno);
+            return false;
+        }
+    }else if(errno!=ENOENT){
+        std::fprintf(stderr,"provision_key: lstat failed errno=%d\n",errno);
+        return false;
+    }
     std::uint8_t raw[32]{};::arc4random_buf(raw,sizeof raw);
     static constexpr char hex[]="0123456789abcdef";
     for(unsigned i=0;i<sizeof raw;i++){g_relay_key[i*2]=hex[raw[i]>>4];g_relay_key[i*2+1]=hex[raw[i]&15];}
@@ -1839,18 +1851,27 @@ bool provision_key() {
         |O_NOFOLLOW
 #endif
         ,0600);
-    bool created=fd>=0;
-    bool ok=created&&::fchmod(fd,0600)==0&&write_file_all(fd,g_relay_key,sizeof g_relay_key)&&::fsync(fd)==0;
-    if(fd>=0&&::close(fd)!=0)ok=false;
-    if(ok&&::link(temp,g_relay_key_path)!=0)ok=false;
-    if(created&&::unlink(temp)!=0&&errno!=ENOENT)ok=false;
+    if(fd<0){
+        std::fprintf(stderr,"provision_key: open temp failed errno=%d\n",errno);
+        std::memset(raw,0,sizeof raw);std::memset(g_relay_key,0,sizeof g_relay_key);return false;
+    }
+    (void)::fchmod(fd,0600);
+    bool ok=write_file_all(fd,g_relay_key,sizeof g_relay_key);
+    if(!ok)std::fprintf(stderr,"provision_key: write failed errno=%d\n",errno);
+    if(ok)(void)::fsync(fd);
+    if(::close(fd)!=0){std::fprintf(stderr,"provision_key: close failed errno=%d\n",errno);ok=false;}
+    if(ok&&::rename(temp,g_relay_key_path)!=0){
+        std::fprintf(stderr,"provision_key: rename failed errno=%d\n",errno);
+        ok=false;
+    }
+    if(!ok)(void)::unlink(temp);
     if(ok){
         int dir=::open(g_relay_dir,O_RDONLY
 #ifdef O_DIRECTORY
             |O_DIRECTORY
 #endif
         );
-        if(dir<0)ok=false;else{if(::fsync(dir)!=0)ok=false;::close(dir);}
+        if(dir>=0){(void)::fsync(dir);::close(dir);}
     }
     std::memset(raw,0,sizeof raw);
     if(!ok)std::memset(g_relay_key,0,sizeof g_relay_key);
