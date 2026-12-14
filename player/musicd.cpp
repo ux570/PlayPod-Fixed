@@ -1562,9 +1562,42 @@ int queue_folder_tracks(const std::vector<LibraryTrack>& tracks,const char* id){
     }
     return -4;
 }
+void load_prefs(){
+    char path[384];std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
+    FILE* file=std::fopen(path,"r");if(!file)return;
+    char line[128];
+    while(std::fgets(line,sizeof line,file)){
+        line[std::strcspn(line,"\r\n")]=0;
+        if(!std::strncmp(line,"volume=",7)){
+            const unsigned long v=std::strtoul(line+7,nullptr,10);
+            const std::uint8_t clamped=v>100?100:static_cast<std::uint8_t>(v);
+            g_status.independent_volume=clamped;
+            g_volume_atomic.store(clamped,std::memory_order_relaxed);
+        }else if(!std::strncmp(line,"shuffle=",8)){
+            g_status.shuffle=std::atoi(line+8)!=0?1:0;
+        }else if(!std::strncmp(line,"repeat=",7)){
+            const unsigned long r=std::strtoul(line+7,nullptr,10);
+            if(r<=static_cast<unsigned>(ipc::Repeat::One))g_status.repeat=static_cast<ipc::Repeat>(r);
+        }
+    }
+    std::fclose(file);
+}
+void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat){
+    if(g_offline)return;
+    char path[384],tmp[400];
+    std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
+    std::snprintf(tmp,sizeof tmp,"%s.new",path);
+    FILE* file=std::fopen(tmp,"wb");if(!file)return;
+    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\n",
+        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat))>0;
+    if(std::fclose(file)!=0||!ok||std::rename(tmp,path)!=0)(void)::unlink(tmp);
+}
 // One playback/library command, from the TV card (VMT1) or a phone.
 ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
         ipc::Result result{};
+        bool persist_prefs=false;
+        std::uint8_t pref_vol=100,pref_shuf=0;
+        ipc::Repeat pref_rep=ipc::Repeat::Off;
         pthread_mutex_lock(&g_mutex);
         if (op==ipc::Operation::Play) {
             if (g_status.playback==ipc::Playback::Paused) g_paused=false;
@@ -1588,10 +1621,10 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
         } else if(op==ipc::Operation::SetVolume){
             const std::uint8_t vol=payload.value>100?100:static_cast<std::uint8_t>(payload.value);
             g_status.independent_volume=vol;g_volume_atomic.store(vol,std::memory_order_relaxed);
-            result.code=0;std::snprintf(result.message,sizeof result.message,"Volume updated");
+            persist_prefs=true;result.code=0;std::snprintf(result.message,sizeof result.message,"Volume updated");
         }
-        else if(op==ipc::Operation::SetShuffle){g_status.shuffle=payload.value!=0;result.code=0;std::snprintf(result.message,sizeof result.message,"Shuffle updated");}
-        else if(op==ipc::Operation::SetRepeat){if(payload.value>static_cast<unsigned>(ipc::Repeat::One))result.code=-2;else{g_status.repeat=static_cast<ipc::Repeat>(payload.value);result.code=0;}std::snprintf(result.message,sizeof result.message,result.code?"Invalid repeat mode":"Repeat updated");}
+        else if(op==ipc::Operation::SetShuffle){g_status.shuffle=payload.value!=0;persist_prefs=true;result.code=0;std::snprintf(result.message,sizeof result.message,"Shuffle updated");}
+        else if(op==ipc::Operation::SetRepeat){if(payload.value>static_cast<unsigned>(ipc::Repeat::One))result.code=-2;else{g_status.repeat=static_cast<ipc::Repeat>(payload.value);persist_prefs=true;result.code=0;}std::snprintf(result.message,sizeof result.message,result.code?"Invalid repeat mode":"Repeat updated");}
         else if(op==ipc::Operation::Seek){g_seek_to_ms=payload.position_ms;g_seek_requested=true;pthread_cond_broadcast(&g_changed);result.code=0;std::snprintf(result.message,sizeof result.message,"Seek queued");}
         else if(op==ipc::Operation::RefreshLibrary){
             result.code=0;
@@ -1683,8 +1716,10 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
         else {
             result.code=-2; std::snprintf(result.message,sizeof result.message,"Unsupported VMT1 operation");
         }
+        if(persist_prefs){pref_vol=g_status.independent_volume;pref_shuf=g_status.shuffle;pref_rep=g_status.repeat;}
         pthread_cond_broadcast(&g_changed);
         pthread_mutex_unlock(&g_mutex);
+        if(persist_prefs)save_prefs(pref_vol,pref_shuf,pref_rep);
         return result;
 }
 ipc::ShareSettings share_settings(){
@@ -2066,7 +2101,9 @@ int main(int argc,char** argv) {
     }
     load_radio_compatible_config();
     g_status.playback=ipc::Playback::Stopped; g_status.source=g_share.enabled?ipc::Source::Smb:ipc::Source::None;
-    g_status.independent_volume=100; g_status.sampled_at_ms=mono_ms();
+    g_status.independent_volume=100; g_volume_atomic.store(100,std::memory_order_relaxed);
+    if(!g_offline)load_prefs();
+    g_status.sampled_at_ms=mono_ms();
     g_status.queue_count=0;g_status.library_count=0;
     std::signal(SIGINT,on_signal); std::signal(SIGTERM,on_signal); std::signal(SIGPIPE,SIG_IGN);
     g_listener=open_listener(g_ipc_port);
