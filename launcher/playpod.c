@@ -169,30 +169,30 @@ static int wait_for(int (*ready)(void), int seconds) {
 int main(void) {
     (void)signal(SIGPIPE, SIG_IGN);
     if (card_running()) {
-        notify("Play Pod is already running.\nHold L3 + R3 to open it.");
+        notify("Play Pod 已在运行中。\n长按 L3 + R3 打开界面。");
         return 0;
     }
     for (size_t i = 0; i < bundle_count; ++i)
         if (!install(&bundle[i])) {
-            notify("Play Pod couldn't be installed.\nIs the PS5's storage full?");
+            notify("Play Pod 安装失败。\n请检查 PS5 存储空间是否已满。");
             return 1;
         }
     if (!player_running() && (!start(PLAYER) || !wait_for(player_running, 20))) {
-        notify("Play Pod's player couldn't start.\nRestart your PS5 and try again.");
+        notify("Play Pod 后台播放器启动失败。\n请确认 9021 端口 ELF Loader 已开启或重启 PS5 重试。");
         return 1;
     }
     pause_ms(1000);
     if (!start(CARD) || !wait_for(card_running, 20)) {
-        notify("Play Pod couldn't start.\nRestart your PS5 and try again.");
+        notify("Play Pod 悬浮界面启动失败。\n请重启 PS5 后重试。");
         return 1;
     }
     // It exits again at once if the PS5 interface can't take it.
     pause_ms(5000);
     if (!card_running()) {
-        notify("Play Pod couldn't start.\nRestart your PS5 and try again.");
+        notify("Play Pod 悬浮界面启动失败。\n请重启 PS5 后重试。");
         return 1;
     }
-    notify("Play Pod is ready.\nHold L3 + R3 to open it.");
+    notify("Play Pod 已就绪。\n随时长按 L3 + R3 打开播放器。");
     if (plain_starts > 0) {
         struct pollfd fds[2];
         int active = plain_starts;

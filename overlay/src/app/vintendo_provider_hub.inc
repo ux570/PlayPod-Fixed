@@ -38,9 +38,9 @@ void register_music_card(){
 }
 void fallback_model(){
     std::snprintf(model.provider_id,sizeof model.provider_id,"vintendo-music");
-    std::snprintf(model.title,sizeof model.title,"Vintendo Music");
-    std::snprintf(model.subtitle,sizeof model.subtitle,"SMB music player");
-    std::snprintf(model.status,sizeof model.status,"Connecting to Vintendo Music service");
+    std::snprintf(model.title,sizeof model.title,"Play POD 音乐");
+    std::snprintf(model.subtitle,sizeof model.subtitle,"SMB 与本地音乐播放器");
+    std::snprintf(model.status,sizeof model.status,"正在连接音乐服务…");
     model.control_count=0;
 }
 

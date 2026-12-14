@@ -260,8 +260,8 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.letter_selected=b.add_panel({rail.x+12,rail.y+38,26,26},p.selected);
     out.letter_layer=b.add_panel(rail,p.clear);
     if(!out.letter_layer)return false;
-    out.letter_title=b.add_label(out.letter_layer,{14,10,204,20},"JUMP TO LETTER");
-    out.letter_hint=b.add_label(out.letter_layer,{14,168,204,20},"← → jump");
+    out.letter_title=b.add_label(out.letter_layer,{14,10,204,20},"按字母跳转");
+    out.letter_hint=b.add_label(out.letter_layer,{14,168,204,20},"← → 跳转");
     if(!out.letter_title||!out.letter_selected||!out.letter_hint)return false;
     b.set_text_style(out.letter_title,12,3,p.accent);
     b.set_text_style(out.letter_hint,12,0,p.muted);
@@ -324,13 +324,13 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.hint=label(at(34,H-38,W-68,24),14,0,p.faint,1);
     if(!out.breadcrumb||!out.title||!out.subtitle||!out.status||!out.lyric_label||!out.hint)return false;
     (void)b.set_text_valign(out.lyric_label,1);
-    b.set_text(out.lyrics_text,"Lyrics");
-    b.set_text(out.phone_text,"Phone");
-    b.set_text(out.settings_text,"Settings");
-    b.set_text(out.spectrum_caption,"LIVE AUDIO SPECTRUM");
-    b.set_text(out.lyric_title,"LYRICS");
-    b.set_text(out.format_label,"48 kHz  ·  Stereo");
-    static const char* row_names[kSettings]{"Music Volume","Repeat","Shuffle","Browse SMB Folders","Other Library Views"};
+    b.set_text(out.lyrics_text,"歌词");
+    b.set_text(out.phone_text,"手机");
+    b.set_text(out.settings_text,"设置");
+    b.set_text(out.spectrum_caption,"实时音频频谱");
+    b.set_text(out.lyric_title,"同步歌词");
+    b.set_text(out.format_label,"48 kHz  ·  立体声");
+    static const char* row_names[kSettings]{"音乐音量","循环模式","随机播放","浏览 SMB 共享文件夹","本地与 U 盘曲库"};
     for(unsigned i=0;i<kSettings;i++)b.set_text(out.row_label[i],row_names[i]);
     // QR panel, above everything else.
     const oui::Rect modal=at((W-560)*0.5f,110,560,570);
@@ -348,8 +348,8 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.modal_note=modal_label(482,26,15,0,p.muted);
     out.modal_close=modal_label(528,26,14,0,p.faint);
     if(!out.modal_title||!out.modal_help)return false;
-    b.set_text(out.modal_note,"Your phone must be on the same network as this PS5.");
-    b.set_text(out.modal_close,"○ close");
+    b.set_text(out.modal_note,"手机必须与这台 PS5 连接在同一个局域网。");
+    b.set_text(out.modal_close,"○ 关闭");
     out.laid_out=false; // the first sync applies the view
     return true;
 }
@@ -382,8 +382,8 @@ inline void show_phone_panel(oui::Builder& b,CardWidgets& w,bool open,const char
     const bool shown=ready&&b.set_image(w.modal_qr,picture);
     b.set_visible(w.modal_qr,shown);
     if(!open)return;
-    b.set_text(w.modal_title,ready?"Control from your phone":"Phone control isn't ready");
-    b.set_text(w.modal_help,ready?"Scan with your phone's camera":"Check that this PS5 is connected to your network");
+    b.set_text(w.modal_title,ready?"手机远程控制":"手机控制未就绪");
+    b.set_text(w.modal_help,ready?"用手机相机扫码即可直接遥控":"请检查 PS5 是否已连接到局域网");
     b.set_text(w.modal_address,address);
 }
 
@@ -499,7 +499,7 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     b.set_text(w.volume_value,c[SlotVolume].value_text);
     // Repeat / shuffle / views.
     const auto& rp=c[SlotRepeatRow];
-    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:"Off");
+    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:"关闭");
     const bool shuffle=c[SlotShuffleRow].checked;
     (void)b.set_tint(w.switch_track,shuffle?p.accent:oui::Color{0.22f,0.27f,0.42f,1.0f});
     b.set_rect(w.switch_knob,{w.switch_bounds.x+(shuffle?36.0f:4.0f),w.switch_bounds.y+4,22,22});
@@ -517,7 +517,7 @@ inline void sync_browser(oui::Builder& b,const providers::ProviderCardSnapshot& 
         b.set_rect(w.browser_bg[i],r);b.set_rect(w.browser_ring[i],r);
         b.set_rect(w.browser_title[i],rel(w,{r.x+88,r.y+8,r.w-120,30}));
         b.set_rect(w.browser_detail[i],rel(w,{r.x+88,r.y+40,r.w-120,24}));
-        b.set_text(w.browser_title[i],!std::strcmp(c.id,"now-playing")?"Back to player":c.label);
+        b.set_text(w.browser_title[i],!std::strcmp(c.id,"now-playing")?"返回播放器":c.label);
         char detail[96]{};
         if(c.value_text[0])std::snprintf(detail,sizeof detail,"%s",c.value_text);
         b.set_text(w.browser_detail[i],detail);
@@ -533,7 +533,7 @@ inline void sync_browser(oui::Builder& b,const providers::ProviderCardSnapshot& 
     if(w.now_label){
         char now[200]{};
         if(m.duration_ms)std::snprintf(now,sizeof now,"%.60s   ·   %.110s",m.title,m.lyric_line[0]?m.lyric_line:m.subtitle);
-        else std::snprintf(now,sizeof now,"Nothing playing   ·   pick a track to start");
+        else std::snprintf(now,sizeof now,"当前未播放   ·   选择一首歌曲开始播放");
         b.set_text(w.now_label,now);
     }
 }
@@ -560,9 +560,9 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         for(unsigned i=0;i<kSettings;i++){b.set_visible(w.row_bg[i],false);b.set_visible(w.row_ring[i],false);}
         b.set_visible(w.letter_rail,show_letters);b.set_visible(w.letter_layer,show_letters);b.set_visible(w.letter_selected,show_letters);
         b.set_text(w.hint,browser?
-            (show_letters?"↑ ↓ choose     × open     ← → letter     L1 R1 page     ○ back     □ player":
-                          "↑ ↓ choose     × open     L1 R1 page     ○ back     □ player"):
-            "× select     R1 lyrics     ○ close");
+            (show_letters?"↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器":
+                          "↑ ↓ 选择     × 打开     L1 R1 翻页     ○ 返回     □ 播放器"):
+            "× 确认     R1 歌词     ○ 关闭");
     }
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);
     char crumb[160];
@@ -574,10 +574,10 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
     {
         const bool has_line=model.lyric_line[0]!=0;
         const char* line=has_line?model.lyric_line:
-            model.lyrics_state==1?"Searching online for lyrics…":
-            model.lyrics_state==2?(model.lyric_next[0]?"…":"Lyrics loaded"):
-            model.lyrics_state==3?"No synced lyrics found for this track":
-            "Lyrics appear when a track plays";
+            model.lyrics_state==1?"正在在线搜索歌词…":
+            model.lyrics_state==2?(model.lyric_next[0]?"…":"歌词已加载"):
+            model.lyrics_state==3?"未找到当前歌曲的同步歌词":
+            "开始播放歌曲后将在此显示歌词";
         const char* previous=has_line?model.lyric_previous:"";
         const char* next=model.lyrics_state==2?model.lyric_next:"";
         const float avail=w.lyric_bounds.w-48;

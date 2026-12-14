@@ -275,8 +275,8 @@ void set_share_state(ipc::ShareState state,const char* message){
 // Tries the share just entered in Settings (library thread).
 void test_share(){
     const ShareConfig share=share_config();
-    if(!share.enabled){set_share_state(ipc::ShareState::Idle,"Saved. Playing from this PS5 and USB drives only.");return;}
-    set_share_state(ipc::ShareState::Connecting,"Connecting...");
+    if(!share.enabled){set_share_state(ipc::ShareState::Idle,"已保存，仅播放 PS5 本地与 U 盘音乐。");return;}
+    set_share_state(ipc::ShareState::Connecting,"正在连接…");
     const char* host=share.ip[0]?share.ip:share.host;
     char message[112];ShareError why=ShareError::None;
     struct smb2_context* ctx=smb_connect(&why);
@@ -288,16 +288,16 @@ void test_share(){
         }
         smb2_destroy_context(ctx);
         if(dir){
-            std::snprintf(message,sizeof message,"Connected! Found %u folders and files.",items);
+            std::snprintf(message,sizeof message,"连接成功！找到 %u 个文件夹和文件。",items);
             set_share_state(ipc::ShareState::Connected,message);return;
         }
-        std::snprintf(message,sizeof message,"Signed in, but the shared folder couldn't be opened.");
+        std::snprintf(message,sizeof message,"登录成功，但无法打开该共享文件夹。");
     }else switch(why){
-        case ShareError::Address:std::snprintf(message,sizeof message,"Couldn't find %.40s. Try its IP address instead.",host);break;
-        case ShareError::NoAnswer:std::snprintf(message,sizeof message,"No answer from %.40s. Check the address and file sharing.",host);break;
-        case ShareError::Login:std::snprintf(message,sizeof message,"The user name or password was refused.");break;
-        case ShareError::Share:std::snprintf(message,sizeof message,"There's no shared folder named %.40s.",share.share);break;
-        default:std::snprintf(message,sizeof message,"Couldn't connect to %.40s.",host);
+        case ShareError::Address:std::snprintf(message,sizeof message,"找不到 %.32s，请改用 IP 地址。",host);break;
+        case ShareError::NoAnswer:std::snprintf(message,sizeof message,"%.32s 无响应，请检查地址和文件共享。",host);break;
+        case ShareError::Login:std::snprintf(message,sizeof message,"用户名或密码被拒绝。");break;
+        case ShareError::Share:std::snprintf(message,sizeof message,"找不到名为 %.32s 的共享文件夹。",share.share);break;
+        default:std::snprintf(message,sizeof message,"无法连接到 %.32s。",host);
     }
     set_share_state(ipc::ShareState::Failed,message);
 }
@@ -1650,10 +1650,10 @@ ipc::ShareSettings save_share(ipc::ShareSettings in){
     auto refuse=[&](const char* message){set_share_state(ipc::ShareState::Failed,message);return share_settings();};
     in.host[sizeof in.host-1]=in.share[sizeof in.share-1]=in.user[sizeof in.user-1]=in.password[sizeof in.password-1]=0;
     for(const char* text:{in.host,in.share,in.user,in.password})
-        for(const char* p=text;*p;++p)if(static_cast<unsigned char>(*p)<32||*p==127)return refuse("Those details have a character that can't be used.");
-    if(in.enabled&&!in.host[0])return refuse("Enter the address of your PC or NAS.");
-    if(in.enabled&&!in.share[0])return refuse("Enter the name of the shared folder.");
-    if(std::strpbrk(in.share,"/\\"))return refuse("Enter only the shared folder's name, without slashes.");
+        for(const char* p=text;*p;++p)if(static_cast<unsigned char>(*p)<32||*p==127)return refuse("输入内容包含无效字符。");
+    if(in.enabled&&!in.host[0])return refuse("请输入电脑或 NAS 的 IP 地址。");
+    if(in.enabled&&!in.share[0])return refuse("请输入共享文件夹名称。");
+    if(std::strpbrk(in.share,"/\\"))return refuse("只需填写共享文件夹名，不要包含斜杠。");
     ShareConfig next=share_config();const ShareConfig before=next;
     next.enabled=in.enabled!=0;
     in_addr address{};const bool numeric=::inet_pton(AF_INET,in.host,&address)==1;

@@ -108,12 +108,12 @@ static void slow_share() {
         assert(fixture.browse_requests == 1);
         vintendo::providers::ProviderCardSnapshot card{};
         assert(adapter.snapshot(card));
-        assert(std::strcmp(card.controls[0].value_text, "Loading…") == 0);
+        assert(std::strcmp(card.controls[0].value_text, "加载中…") == 0);
         for (unsigned ms = 2300; ms < 8000; ms += 100) adapter.update(ms);
         assert(fixture.browse_requests == (failures < 3 ? failures + 1 : 3));
         assert(adapter.snapshot(card));
         if (failures < 3) assert(std::strcmp(card.controls[1].id, "folder-item") == 0);
-        else assert(std::strncmp(card.controls[0].value_text, "Music share didn't", 18) == 0);
+        else assert(std::strstr(card.controls[0].value_text, "共享文件夹无响应") != nullptr);
     }
 }
 
@@ -133,9 +133,9 @@ int main() {
     assert(std::strcmp(snapshot.controls[3].id, "playback") == 0);
     assert(std::strcmp(snapshot.controls[6].id, "volume") == 0);
     assert(std::strcmp(snapshot.controls[9].id, "browse-smb") == 0);
-    assert(std::strcmp(snapshot.controls[9].label, "Browse SMB Folders") == 0);
+    assert(std::strcmp(snapshot.controls[9].label, "浏览 SMB 共享文件夹") == 0);
     assert(std::strcmp(snapshot.controls[10].id, "library-view") == 0);
-    assert(std::strcmp(snapshot.controls[10].items[snapshot.controls[10].selected], "Albums") == 0);
+    assert(std::strcmp(snapshot.controls[10].items[snapshot.controls[10].selected], "专辑") == 0);
 
     ProviderCommandResult result{};
     ProviderCommand view{};

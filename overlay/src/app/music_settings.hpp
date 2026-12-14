@@ -15,12 +15,12 @@ enum class Action { None, Close, Save };
 inline constexpr std::uint32_t kLeft=0x1u,kUp=0x2u,kRight=0x4u,kDown=0x8u,kSquare=0x10u,kTriangle=0x20u,kCross=0x80u;
 inline constexpr unsigned limits[kFields]{sizeof ShareSettings::host-1,sizeof ShareSettings::share-1,
     sizeof ShareSettings::user-1,sizeof ShareSettings::password-1};
-inline constexpr const char* names[kRows]{"Use a network share","PC or NAS address","Shared folder name",
-    "User name","Password","Save and connect"};
-inline constexpr const char* examples[kFields]{"like 192.x.x.x","like music","Guest","None"};
+inline constexpr const char* names[kRows]{"启用网络共享 (SMB)","电脑或 NAS 地址","共享文件夹名称",
+    "用户名","密码","保存并连接"};
+inline constexpr const char* examples[kFields]{"例如 192.168.1.x","例如 music","Guest","无"};
 inline constexpr const char* letters[4]{"1234567890","qwertyuiop","asdfghjkl.","zxcvbnm-_@"};
 inline constexpr const char* symbols[4]{"1234567890","!\"#$%&'()*","+,/:;<=>?[","\\]^`{|}~.@"};
-inline constexpr const char* functions[kFunctions]{"Shift","Symbols","Space","Delete","Done"};
+inline constexpr const char* functions[kFunctions]{"大写","符号","空格","删除","完成"};
 
 struct Panel {
     oui::Rect bounds{};
@@ -101,13 +101,13 @@ inline void render(oui::Builder& b,Panel& s,const ShareSettings& saved,bool answ
     b.set_visible(s.status,list);b.set_visible(s.field_bg,keys);b.set_visible(s.field_text,keys);b.set_visible(s.key_highlight,keys);
     for(unsigned i=0;i<4*kCols+kFunctions;i++){b.set_visible(s.key_bg[i],keys);b.set_visible(s.key_label[i],keys);}
     if(list){
-        b.set_text(s.title,"Settings");
-        b.set_text(s.help,"Play music from a shared folder on your PC or NAS.");
-        b.set_text(s.hint,"↑ ↓ choose     × change     ○ close");
+        b.set_text(s.title,"网络共享设置");
+        b.set_text(s.help,"从局域网电脑或 NAS 的共享文件夹直接串流播放音乐。");
+        b.set_text(s.hint,"↑ ↓ 选择     × 修改     ○ 关闭");
         for(unsigned i=0;i<kRows;i++){
             const bool field=i>=RowHost&&i<=RowPassword;
             char value[160]{};bool example=false;
-            if(i==RowUse)std::snprintf(value,sizeof value,"%s",s.enabled?"On":"Off");
+            if(i==RowUse)std::snprintf(value,sizeof value,"%s",s.enabled?"开启":"关闭");
             else if(i==RowPassword){
                 const bool any=s.password_changed?s.field[3][0]!=0:s.has_password;
                 std::snprintf(value,sizeof value,"%s",any?"••••••••":examples[3]);example=!any;
@@ -121,25 +121,25 @@ inline void render(oui::Builder& b,Panel& s,const ShareSettings& saved,bool answ
             (void)b.set_tint(s.row_bg[i],i==s.row?p.selected:p.surface);
         }
         const bool unsaved=s.dirty;
-        b.set_text(s.status,!answered?"Waiting for the player...":unsaved?"Choose Save and connect when you're done.":saved.message);
+        b.set_text(s.status,!answered?"正在连接播放器服务…":unsaved?"修改完成后请选择“保存并连接”。":saved.message);
         b.set_text_style(s.status,21,1,unsaved||!answered?p.muted:
             saved.state==ShareState::Connected?oui::Color{0.35f,0.90f,0.55f,1.0f}:
             saved.state==ShareState::Failed?oui::Color{1.0f,0.55f,0.50f,1.0f}:p.muted,1);
     }
     if(keys){
         b.set_text(s.title,names[s.row]);
-        b.set_text(s.help,s.row==RowHost?"The IP address of the PC or NAS, like 192.x.x.x":
-            s.row==RowShare?"The name it's shared under":
-            s.row==RowUser?"Your sign-in for that PC or NAS. Leave it as Guest if it doesn't need one.":
-            "Your password for that PC or NAS. Leave it blank if it doesn't need one.");
-        b.set_text(s.hint,"× type     □ delete     Done saves     ○ cancel");
+        b.set_text(s.help,s.row==RowHost?"请输入电脑或 NAS 的局域网 IP 地址，例如 192.168.1.10":
+            s.row==RowShare?"请输入电脑或 NAS 上设置的共享文件夹名":
+            s.row==RowUser?"请输入登录用户名；如果允许访客访问请保持 Guest":
+            "请输入登录密码；如果无需密码请留空");
+        b.set_text(s.hint,"× 输入     □ 删除     选“完成”保存     ○ 取消");
         // The end of long text stays in view.
         char shown[160];const unsigned from=s.length>64?s.length-64:0;
         std::snprintf(shown,sizeof shown,"%s%s|",from?"...":"",s.typing+from);
         b.set_text(s.field_text,shown);
         for(unsigned i=0;i<4*kCols;i++){const char one[2]{key_char(s,i/kCols,i%kCols),0};b.set_text(s.key_label[i],one);}
         for(unsigned i=0;i<kFunctions;i++){
-            b.set_text(s.key_label[4*kCols+i],i==1&&s.symbol_page?"Letters":functions[i]);
+            b.set_text(s.key_label[4*kCols+i],i==1&&s.symbol_page?"字母":functions[i]);
             b.set_text_style(s.key_label[4*kCols+i],20,1,i==0&&s.shift?p.accent:p.text,1);
         }
         b.set_rect(s.key_highlight,s.key_rect[key_index(s)]);
