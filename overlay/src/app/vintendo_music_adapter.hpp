@@ -891,7 +891,7 @@ private:
     unsigned browse_tries_=0;
     std::uint64_t browse_retry_ms_=0;
     bool discard_browse_=false; // a list requested before returning to the player
-    std::uint8_t view_selection_=2; // "Other Library Views": Tracks/Artists/Albums/Playlists
+    std::uint8_t view_selection_=0; // "本地与 U 盘曲库": 默认全部歌曲
     music::ipc::Operation parent_browse_=music::ipc::Operation::Status;
     std::uint8_t page_action_selection_=0xff;
     unsigned display_offset_=0;

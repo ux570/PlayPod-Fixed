@@ -7,7 +7,7 @@
 //    key that is in the QR code (after '#', so browsers never send it in a URL).
 //  - Optional: if it cannot start, the player works exactly as before.
 
-constexpr std::size_t kPhoneRequestMax=8192,kPhonePictureMax=8u*1024u*1024u;
+constexpr std::size_t kPhoneRequestMax=8192,kPhonePictureMax=8u*1024u*1024u,kPhoneUploadMax=150u*1024u*1024u;
 constexpr unsigned kPhonePage=60;
 char g_phone_key[17]{};
 
@@ -290,7 +290,96 @@ void phone_handle(int fd,const std::string& head,PhoneFolder& cache){
     else phone_fail(fd,"404 Not Found","Not found");
 }
 
-struct PhoneConn { int fd;std::uint64_t opened_ms;std::string in; };
+struct PhoneConn {
+    int fd=-1;std::uint64_t opened_ms=0;std::string in;
+    bool uploading=false;int upload_fd=-1;std::size_t upload_remaining=0;
+    std::string upload_part,upload_dest;
+};
+bool phone_content_length(const std::string& head,std::size_t& out){
+    static constexpr char name[]="\r\ncontent-length:";
+    for(std::size_t at=0;(at=head.find("\r\n",at))!=std::string::npos;at+=2){
+        if(::strncasecmp(head.c_str()+at,name,sizeof name-1))continue;
+        std::size_t v=at+sizeof name-1;while(v<head.size()&&(head[v]==' '||head[v]=='\t'))++v;
+        char* end=nullptr;const unsigned long long len=std::strtoull(head.c_str()+v,&end,10);
+        if(!end||end==head.c_str()+v)return false;
+        while(*end==' '||*end=='\t')++end;
+        if(end[0]!='\r'||end[1]!='\n')return false;
+        out=static_cast<std::size_t>(len);return true;
+    }
+    return false;
+}
+bool phone_upload_allowed_ext(const std::string& name){
+    const std::size_t dot=name.rfind('.');
+    if(dot==std::string::npos||dot==0||dot+1>=name.size())return false;
+    const char* ext=name.c_str()+dot;
+    return !::strcasecmp(ext,".mp3")||!::strcasecmp(ext,".flac")||!::strcasecmp(ext,".wav")||
+           !::strcasecmp(ext,".ogg")||!::strcasecmp(ext,".lrc");
+}
+bool phone_ensure_dir(const char* dir){
+    char path[512];std::snprintf(path,sizeof path,"%s",dir);
+    for(char* p=path+1;*p;++p){
+        if(*p=='/'){*p=0;if(::mkdir(path,0755)&&errno!=EEXIST)return false;*p='/';}
+    }
+    return ::mkdir(path,0755)==0||errno==EEXIST;
+}
+void phone_upload_abort(PhoneConn& c){
+    if(c.upload_fd>=0){::close(c.upload_fd);c.upload_fd=-1;}
+    if(!c.upload_part.empty()){(void)::unlink(c.upload_part.c_str());c.upload_part.clear();}
+    c.upload_dest.clear();c.uploading=false;c.upload_remaining=0;
+}
+bool phone_upload_finish(PhoneConn& c){
+    const int fd=c.upload_fd;c.upload_fd=-1;
+    const bool closed=fd>=0&&::close(fd)==0;
+    const bool moved=closed&&::rename(c.upload_part.c_str(),c.upload_dest.c_str())==0;
+    if(!moved){
+        if(!c.upload_part.empty())(void)::unlink(c.upload_part.c_str());
+        c.uploading=false;c.upload_part.clear();c.upload_dest.clear();
+        phone_fail(c.fd,"500 Internal Server Error","保存文件失败");return true;
+    }
+    (void)::chmod(c.upload_dest.c_str(),0644);
+    c.uploading=false;c.upload_part.clear();c.upload_dest.clear();
+    pthread_mutex_lock(&g_mutex);g_library_refresh_pending=true;pthread_cond_broadcast(&g_changed);pthread_mutex_unlock(&g_mutex);
+    phone_json(c.fd,"{\"ok\":1}");
+    return true;
+}
+bool phone_upload_write(PhoneConn& c,const char* data,std::size_t n){
+    const std::size_t take=n<c.upload_remaining?n:c.upload_remaining;
+    if(take&&!write_file_all(c.upload_fd,data,take)){
+        phone_upload_abort(c);phone_fail(c.fd,"500 Internal Server Error","写入文件失败，存储空间可能已满");return true;
+    }
+    c.upload_remaining-=take;c.opened_ms=mono_ms();
+    if(c.upload_remaining==0)return phone_upload_finish(c);
+    return false;
+}
+// Returns true if the request was handled immediately (done), false if streaming upload continues.
+bool phone_try_upload(PhoneConn& c,const std::string& head,const std::string& tail){
+    const std::size_t a=head.find(' '),b=a==std::string::npos?a:head.find(' ',a+1);
+    if(b==std::string::npos||b>head.find("\r\n"))return false;
+    const std::string method=head.substr(0,a),target=head.substr(a+1,b-a-1);
+    const std::size_t mark=target.find('?');
+    const std::string path=target.substr(0,mark);
+    if(method!="POST"||path!="/api/upload")return false;
+    if(!phone_authorized(head)){phone_fail(c.fd,"401 Unauthorized","Scan the QR code on the TV");return true;}
+    const std::string query=mark==std::string::npos?std::string():target.substr(mark+1);
+    std::string name=phone_param(query,"name");
+    const std::size_t slash=name.find_last_of("/\\");
+    if(slash!=std::string::npos)name=name.substr(slash+1);
+    if(name.empty()||name.size()>180||name[0]=='.'||name.find("..")!=std::string::npos||!phone_upload_allowed_ext(name)){
+        phone_fail(c.fd,"400 Bad Request","仅支持上传 MP3/FLAC/WAV/OGG/LRC 文件");return true;
+    }
+    std::size_t total=0;
+    if(!phone_content_length(head,total)||total==0||total>kPhoneUploadMax){
+        phone_fail(c.fd,"413 Payload Too Large","文件大小超出限制（最大 150MB）");return true;
+    }
+    const char* target_dir=g_library_root[0]?g_library_root:"/data/vintendo-music/library";
+    if(!phone_ensure_dir(target_dir)){phone_fail(c.fd,"500 Internal Server Error","无法创建曲库目录");return true;}
+    c.upload_dest=std::string(target_dir)+"/"+name;
+    c.upload_part=c.upload_dest+".part."+std::to_string(mono_ms());
+    c.upload_fd=::open(c.upload_part.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(c.upload_fd<0){c.upload_part.clear();c.upload_dest.clear();phone_fail(c.fd,"500 Internal Server Error","无法创建目标文件");return true;}
+    c.uploading=true;c.upload_remaining=total;c.opened_ms=mono_ms();
+    return phone_upload_write(c,tail.data(),tail.size());
+}
 int phone_listen(){
     const int fd=::socket(AF_INET,SOCK_STREAM,0);if(fd<0)return -1;
     int yes=1;(void)::setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);
@@ -304,7 +393,7 @@ void* phone_main(void*){
     if(!load_phone_key()){log_line("phone remote off: key unavailable");return nullptr;}
     int listener=-1;char ip[16]{"-"};
     std::uint64_t next_listen=0,next_announce=0;
-    std::vector<PhoneConn> conns;PhoneFolder cache;std::vector<char> buffer(4096);
+    std::vector<PhoneConn> conns;PhoneFolder cache;std::vector<char> buffer(32768);
     while(!g_stop.load(std::memory_order_acquire)){
         const std::uint64_t now=mono_ms();
         if(listener<0&&now>=next_listen){next_listen=now+5000;listener=phone_listen();}
@@ -317,17 +406,25 @@ void* phone_main(void*){
         if(ready<0&&errno!=EINTR){timespec nap{0,200000000};(void)::nanosleep(&nap,nullptr);}
         const std::size_t existing=conns.size();
         for(std::size_t i=0;i<existing;i++){
-            auto& c=conns[i];bool done=mono_ms()-c.opened_ms>10000;
+            auto& c=conns[i];bool done=mono_ms()-c.opened_ms>(c.uploading?30000ULL:10000ULL);
             if(ready>0&&events[i].revents){
                 const ssize_t n=::recv(c.fd,buffer.data(),buffer.size(),MSG_DONTWAIT);
                 if(n>0){
-                    c.in.append(buffer.data(),std::size_t(n));
-                    const std::size_t end=c.in.find("\r\n\r\n");
-                    if(end!=std::string::npos){c.in.resize(end+4);phone_handle(c.fd,c.in,cache);done=true;}
-                    else if(c.in.size()>kPhoneRequestMax)done=true;
+                    if(c.uploading){
+                        done=phone_upload_write(c,buffer.data(),std::size_t(n));
+                    }else{
+                        c.in.append(buffer.data(),std::size_t(n));
+                        const std::size_t end=c.in.find("\r\n\r\n");
+                        if(end!=std::string::npos){
+                            std::string tail=c.in.substr(end+4);
+                            c.in.resize(end+4);
+                            if(c.in.compare(0,16,"POST /api/upload")==0)done=phone_try_upload(c,c.in,tail);
+                            else{phone_handle(c.fd,c.in,cache);done=true;}
+                        }else if(c.in.size()>kPhoneRequestMax)done=true;
+                    }
                 }else if(n==0||(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR))done=true;
             }
-            if(done){::close(c.fd);c.fd=-1;}
+            if(done){if(c.uploading)phone_upload_abort(c);::close(c.fd);c.fd=-1;}
         }
         conns.erase(std::remove_if(conns.begin(),conns.end(),[](const PhoneConn& c){return c.fd<0;}),conns.end());
         if(listener>=0&&ready>0&&events.back().revents){
@@ -342,12 +439,13 @@ void* phone_main(void*){
 #ifdef SO_NOSIGPIPE
                     (void)::setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&one,sizeof one);
 #endif
-                    conns.push_back({fd,mono_ms(),{}});
+                    PhoneConn nc{};nc.fd=fd;nc.opened_ms=mono_ms();
+                    conns.push_back(std::move(nc));
                 }
             }else if(errno==EBADF||errno==EINVAL||errno==ENOTSOCK){::close(listener);listener=-1;}
         }
     }
-    for(const auto& c:conns)::close(c.fd);
+    for(auto& c:conns){if(c.uploading)phone_upload_abort(c);::close(c.fd);}
     if(listener>=0)::close(listener);
     char info[340];std::snprintf(info,sizeof info,"%s/art/phone.txt",g_runtime_root);(void)::unlink(info);
     return nullptr;

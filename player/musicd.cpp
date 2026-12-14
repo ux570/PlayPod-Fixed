@@ -110,7 +110,8 @@ unsigned g_queue_position=0;
 std::uint32_t g_track_generation=0;
 std::uint32_t g_random=0x9e3779b9u;
 std::atomic<bool> g_stop{false};
-std::atomic<unsigned> g_volume_atomic{100};
+std::atomic<unsigned> g_volume_atomic{50};
+char g_last_track[512]{};
 bool g_play_requested = false;
 bool g_paused = false;
 bool g_seek_requested=false;
@@ -147,6 +148,7 @@ std::unordered_map<std::uint64_t,bool> g_folder_art_tried;
 volatile sig_atomic_t g_signal_stop = 0;
 void log_line(const char* message);
 bool write_file_all(int fd,const void* data,std::size_t size);
+void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat,const char* last_track);
 
 std::uint64_t mono_ns() {
     timespec t{};
@@ -391,10 +393,21 @@ void refresh_library() {
     if(g_track[0])for(std::size_t i=0;i<fresh.size();++i)if(!std::strcmp(fresh[i].path,g_track)){std::rotate(fresh.begin(),fresh.begin()+i,fresh.begin()+i+1);break;}
     g_scan_target=&g_library;g_playlist_target=&g_playlists;
     pthread_mutex_lock(&g_mutex);g_library.swap(fresh);g_playlists.swap(playlists);g_current_track=0;
-    if(preserve[0])for(std::size_t i=0;i<g_library.size();++i)if(!std::strcmp(g_library[i].path,preserve)){g_current_track=static_cast<unsigned>(i);break;}
+    const char* wanted_path=preserve[0]?preserve:g_last_track;
+    if(wanted_path[0])for(std::size_t i=0;i<g_library.size();++i)if(!std::strcmp(g_library[i].path,wanted_path)){g_current_track=static_cast<unsigned>(i);break;}
     g_status.library_count=static_cast<std::uint32_t>(g_library.size());
     if(g_library.empty())g_status.source=share_config().enabled?ipc::Source::Smb:ipc::Source::None;
-    else if(std::strncmp(g_library[g_current_track].path,"smb://",6))g_status.source=std::strstr(g_library[g_current_track].path,"/mnt/usb")?ipc::Source::Usb:ipc::Source::Internal;
+    else {
+        if(std::strncmp(g_library[g_current_track].path,"smb://",6))g_status.source=std::strstr(g_library[g_current_track].path,"/mnt/usb")?ipc::Source::Usb:ipc::Source::Internal;
+        if(!g_status.title[0]&&g_last_track[0]&&!std::strcmp(g_library[g_current_track].path,g_last_track)){
+            const auto& t=g_library[g_current_track];
+            std::snprintf(g_status.track_id,sizeof g_status.track_id,"%s",t.id);
+            std::snprintf(g_status.title,sizeof g_status.title,"%s",t.title);
+            std::snprintf(g_status.artist,sizeof g_status.artist,"%s",t.artist);
+            std::snprintf(g_status.album,sizeof g_status.album,"%s",t.album);
+            std::snprintf(g_status.artwork_path,sizeof g_status.artwork_path,"%s",t.artwork);
+        }
+    }
     g_queue.clear();for(unsigned i=0;i<g_library.size();i++)g_queue.push_back(i);g_queue_position=0;
     for(unsigned i=0;i<g_queue.size();i++)if(g_queue[i]==g_current_track){g_queue_position=i;break;}
     g_status.queue_index=g_queue_position;
@@ -1135,6 +1148,14 @@ void* player_main(void*) {
         const unsigned long long source_frames = vr_length(decoder);
         const std::uint64_t duration_ms = source_frames ? source_frames * 1000ULL / rate : 0;
         status_track(track,track_index);
+        if(!g_offline&&track_path[0]){
+            std::uint8_t pv=50,ps=0;ipc::Repeat pr=ipc::Repeat::Off;
+            pthread_mutex_lock(&g_mutex);
+            std::snprintf(g_last_track,sizeof g_last_track,"%s",track_path);
+            pv=g_status.independent_volume;ps=g_status.shuffle;pr=g_status.repeat;
+            pthread_mutex_unlock(&g_mutex);
+            save_prefs(pv,ps,pr,track_path);
+        }
         std::uint32_t seen_lyrics_revision=0;
         request_online_lyrics(track,track_generation,duration_ms,!lyrics.empty(),seen_lyrics_revision);
         const double step = double(rate) / double(kRate);
@@ -1565,7 +1586,7 @@ int queue_folder_tracks(const std::vector<LibraryTrack>& tracks,const char* id){
 void load_prefs(){
     char path[384];std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
     FILE* file=std::fopen(path,"r");if(!file)return;
-    char line[128];
+    char line[600];
     while(std::fgets(line,sizeof line,file)){
         line[std::strcspn(line,"\r\n")]=0;
         if(!std::strncmp(line,"volume=",7)){
@@ -1578,26 +1599,29 @@ void load_prefs(){
         }else if(!std::strncmp(line,"repeat=",7)){
             const unsigned long r=std::strtoul(line+7,nullptr,10);
             if(r<=static_cast<unsigned>(ipc::Repeat::One))g_status.repeat=static_cast<ipc::Repeat>(r);
+        }else if(!std::strncmp(line,"last_track=",11)){
+            std::snprintf(g_last_track,sizeof g_last_track,"%s",line+11);
         }
     }
     std::fclose(file);
 }
-void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat){
+void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat,const char* last_track){
     if(g_offline)return;
     char path[384],tmp[400];
     std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
     std::snprintf(tmp,sizeof tmp,"%s.new",path);
     FILE* file=std::fopen(tmp,"wb");if(!file)return;
-    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\n",
-        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat))>0;
+    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\nlast_track=%s\n",
+        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat),last_track?last_track:"")>0;
     if(std::fclose(file)!=0||!ok||std::rename(tmp,path)!=0)(void)::unlink(tmp);
 }
 // One playback/library command, from the TV card (VMT1) or a phone.
 ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
         ipc::Result result{};
         bool persist_prefs=false;
-        std::uint8_t pref_vol=100,pref_shuf=0;
+        std::uint8_t pref_vol=50,pref_shuf=0;
         ipc::Repeat pref_rep=ipc::Repeat::Off;
+        char pref_track[512]{};
         pthread_mutex_lock(&g_mutex);
         if (op==ipc::Operation::Play) {
             if (g_status.playback==ipc::Playback::Paused) g_paused=false;
@@ -1716,10 +1740,13 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
         else {
             result.code=-2; std::snprintf(result.message,sizeof result.message,"Unsupported VMT1 operation");
         }
-        if(persist_prefs){pref_vol=g_status.independent_volume;pref_shuf=g_status.shuffle;pref_rep=g_status.repeat;}
+        if(persist_prefs){
+            pref_vol=g_status.independent_volume;pref_shuf=g_status.shuffle;pref_rep=g_status.repeat;
+            std::snprintf(pref_track,sizeof pref_track,"%s",g_last_track);
+        }
         pthread_cond_broadcast(&g_changed);
         pthread_mutex_unlock(&g_mutex);
-        if(persist_prefs)save_prefs(pref_vol,pref_shuf,pref_rep);
+        if(persist_prefs)save_prefs(pref_vol,pref_shuf,pref_rep,pref_track);
         return result;
 }
 ipc::ShareSettings share_settings(){
@@ -2101,7 +2128,7 @@ int main(int argc,char** argv) {
     }
     load_radio_compatible_config();
     g_status.playback=ipc::Playback::Stopped; g_status.source=g_share.enabled?ipc::Source::Smb:ipc::Source::None;
-    g_status.independent_volume=100; g_volume_atomic.store(100,std::memory_order_relaxed);
+    g_status.independent_volume=50; g_volume_atomic.store(50,std::memory_order_relaxed);
     if(!g_offline)load_prefs();
     g_status.sampled_at_ms=mono_ms();
     g_status.queue_count=0;g_status.library_count=0;

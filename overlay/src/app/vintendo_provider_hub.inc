@@ -334,6 +334,17 @@ void on_pad(std::uint32_t down,float,float,Builder& b){
         if(!(down&kPadRepeat)){ui::flip_cover(widgets);refresh(b);}
         return;
     }
+    if(!widgets.browser_view&&(down&(kL1|kTriangle))){
+        if(model.duration_ms){
+            const std::uint64_t step=10000ULL;
+            std::uint64_t target=model.position_ms;
+            if(down&kL1)target=target>step?target-step:0;
+            else target=target+step<model.duration_ms?target+step:model.duration_ms;
+            (void)run("seek",0,false,static_cast<double>(target)/1000.0);
+            refresh(b);
+        }
+        return;
+    }
     // Holding a direction may move or change volume, never toggle over and over.
     if((down&kPadRepeat)&&!widgets.browser_view&&(down&(kLeft|kRight))&&selected>=ui::SlotRepeatRow)return;
     if(widgets.browser_view){browser_pad(down,b);return;}

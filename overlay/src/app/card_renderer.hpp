@@ -562,7 +562,7 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         b.set_text(w.hint,browser?
             (show_letters?"↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器":
                           "↑ ↓ 选择     × 播放     △ 删除     L1 R1 翻页     ○ 返回     □ 播放器"):
-            "× 确认     R1 歌词     ○ 关闭");
+            "× 确认     L1 快退 / △ 快进     R1 歌词     ○ 关闭");
     }
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);
     char crumb[160];

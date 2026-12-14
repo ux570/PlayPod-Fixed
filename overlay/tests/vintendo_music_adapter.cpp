@@ -135,7 +135,7 @@ int main() {
     assert(std::strcmp(snapshot.controls[9].id, "browse-smb") == 0);
     assert(std::strcmp(snapshot.controls[9].label, "浏览 SMB 共享文件夹") == 0);
     assert(std::strcmp(snapshot.controls[10].id, "library-view") == 0);
-    assert(std::strcmp(snapshot.controls[10].items[snapshot.controls[10].selected], "专辑") == 0);
+    assert(std::strcmp(snapshot.controls[10].items[snapshot.controls[10].selected], "全部歌曲") == 0);
 
     ProviderCommandResult result{};
     ProviderCommand view{};

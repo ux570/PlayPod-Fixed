@@ -87,7 +87,8 @@ footer{margin-top:26px;text-align:center;font-size:12px}footer a{color:var(--mut
 <main id="browse" hidden>
  <div class="chips" id="chips"></div>
  <input id="search" type="search" placeholder="搜索当前列表" aria-label="搜索当前列表" autocomplete="off">
- <div class="where"><button id="up" hidden>‹ 返回</button><b id="where"></b><button id="all" hidden>播放全部</button></div>
+ <div class="where"><button id="up" hidden>‹ 返回</button><b id="where"></b><button id="upload">上传歌曲</button><button id="all" hidden>播放全部</button></div>
+ <input id="upfile" type="file" multiple accept=".mp3,.flac,.wav,.ogg,.lrc,audio/*" hidden>
  <div id="list"></div><div class="note" id="note"></div><div id="end"></div>
 </main>
 <footer><a href="https://github.com/manchildtechnologies-ui/PlayPod" target="_blank" rel="noreferrer">Play Pod 开源项目 (AGPL-3.0)</a></footer></div>
@@ -238,6 +239,23 @@ async function deleteItem(id,title){
  if(!confirm('确定永久删除《'+title+'》吗？此操作无法撤销。'))return;
  try{await api('delete?'+params({id}),true);toast('已删除歌曲');reload();poll();}catch(e){toast(plain(e));}
 }
+$('upload').onclick=()=>$('upfile').click();
+$('upfile').onchange=async()=>{
+ const files=[...$('upfile').files];$('upfile').value='';if(!files.length)return;
+ let ok=0;
+ for(let i=0;i<files.length;i++){
+  const f=files[i];$('note').textContent='正在上传 '+(i+1)+'/'+files.length+'：'+f.name+'…';
+  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),120000);
+  try{
+   const r=await fetch('/api/upload?'+params({name:f.name}),{method:'POST',headers:{'X-Vintendo-Key':key,'Content-Type':'application/octet-stream'},body:f,signal:stop.signal});
+   if(r.status===401)throw new Error('请重新扫描电视上的二维码');
+   if(!r.ok){let m='上传失败';try{m=(await r.json()).error||m;}catch(e){}throw new Error(m);}
+   ok++;
+  }catch(e){toast(f.name+'：'+plain(e));}finally{clearTimeout(timer);}
+ }
+ if(ok){toast('成功上传 '+ok+' 个文件到 PS5');stack=[];go({kind:'tracks',q:'',name:'全部歌曲'});poll();}
+ else $('note').textContent='';
+};
 async function playItem(id){try{await api('play?'+params({kind:view.kind,q:view.q,id}),true);toast('已在 PS5 上开始播放');poll();}catch(e){toast(plain(e));}}
 $('all').onclick=()=>playItem('');$('up').onclick=()=>{if(stack.length)go(stack.pop());};
 let searchTimer;$('search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(reload,350);};
