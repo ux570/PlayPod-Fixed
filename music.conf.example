@@ -1,0 +1,16 @@
+# Play Pod network share settings.
+# You can set all of this in Settings on the TV instead. To use this file, copy it to
+# /user/data/vintendo-music/music.conf on the PS5 and edit it.
+# Without it, Play Pod plays music from the PS5 and USB drives only.
+
+# 1 turns the network share on.
+smb=1
+# The computer or NAS that shares the music. Its IP address is the most reliable.
+server=
+server_ip=192.x.x.x
+# The share's name, as in \\server\music
+share=music
+username=Guest
+password=
+# Optional: only show this folder of the share.
+smb_browse_root=

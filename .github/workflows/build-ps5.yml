@@ -1,0 +1,99 @@
+name: Build PlayPod PS5 ELF
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host & LLVM 18 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang-18 lld-18 llvm-18 \
+            cmake ninja-build pkg-config perl python3 unzip curl git
+          # Ensure unversioned clang/lld/llvm-* resolve to LLVM 18 for ps5-payload-sdk
+          for tool in clang clang++ lld ld.lld llvm-ar llvm-ranlib llvm-strip llvm-objcopy llvm-objdump llvm-nm; do
+            if [ -x "/usr/bin/${tool}-18" ]; then
+              sudo ln -sf "/usr/bin/${tool}-18" "/usr/local/bin/${tool}"
+            fi
+          done
+
+      - name: Run host unit tests (test.sh)
+        run: ./test.sh
+
+      - name: Install ps5-payload-sdk
+        run: |
+          curl -fL "https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip" -o /tmp/ps5-payload-sdk.zip
+          sudo unzip -q -d /opt /tmp/ps5-payload-sdk.zip
+          ls -la /opt/ps5-payload-sdk/bin
+
+      - name: Cache PS5 static dependencies (libsmb2 & OpenSSL)
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ps5-deps
+          key: ps5-deps-libsmb2-6.1.0-openssl-3.3.2-v1
+
+      - name: Build PS5 static libsmb2 6.1.0
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+        run: |
+          mkdir -p /tmp/ps5-deps /tmp/src
+          curl -fL "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-6.1.0.tar.gz" -o /tmp/src/libsmb2.tar.gz
+          tar -xzf /tmp/src/libsmb2.tar.gz -C /tmp/src
+          cd /tmp/src/libsmb2-libsmb2-6.1.0
+          "$PS5_PAYLOAD_SDK/bin/prospero-cmake" -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/ps5-deps/libsmb2 \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DENABLE_EXAMPLES=OFF \
+            -DENABLE_UTILS=OFF \
+            -DENABLE_TESTS=OFF
+          cmake --build build --parallel
+          cmake --install build
+
+      - name: Build PS5 static OpenSSL 3
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+        run: |
+          mkdir -p /tmp/ps5-deps /tmp/src
+          curl -fL "https://github.com/openssl/openssl/releases/download/openssl-3.3.2/openssl-3.3.2.tar.gz" -o /tmp/src/openssl.tar.gz
+          tar -xzf /tmp/src/openssl.tar.gz -C /tmp/src
+          cd /tmp/src/openssl-3.3.2
+          CC="$PS5_PAYLOAD_SDK/bin/prospero-clang" \
+          AR="$PS5_PAYLOAD_SDK/bin/prospero-ar" \
+          RANLIB="$PS5_PAYLOAD_SDK/bin/prospero-ranlib" \
+          ./Configure BSD-x86_64 \
+            --prefix=/tmp/ps5-deps/openssl \
+            --libdir=lib \
+            no-shared no-apps no-tests no-docs no-dso no-engine no-async no-afalgeng \
+            -DOPENSSL_NO_SECURE_MEMORY
+          make -j"$(nproc)" build_libs
+          make install_dev
+
+      - name: Build PlayPod PS5 ELF
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+          LIBSMB2_DIR: /tmp/ps5-deps/libsmb2
+          OPENSSL_DIR: /tmp/ps5-deps/openssl
+        run: |
+          ./build.sh
+          ls -lh dist/
+
+      - name: Upload playpod.elf and release zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlayPod-PS5-ELF
+          path: |
+            dist/playpod.elf
+            dist/PlayPod-*.zip
+            dist/PlayPod-*.zip.sha256
