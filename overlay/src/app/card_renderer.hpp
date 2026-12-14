@@ -561,7 +561,7 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         b.set_visible(w.letter_rail,show_letters);b.set_visible(w.letter_layer,show_letters);b.set_visible(w.letter_selected,show_letters);
         b.set_text(w.hint,browser?
             (show_letters?"↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器":
-                          "↑ ↓ 选择     × 打开     L1 R1 翻页     ○ 返回     □ 播放器"):
+                          "↑ ↓ 选择     × 播放     △ 删除     L1 R1 翻页     ○ 返回     □ 播放器"):
             "× 确认     R1 歌词     ○ 关闭");
     }
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);

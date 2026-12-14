@@ -1632,6 +1632,54 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
                 }
             }
             std::snprintf(result.message,sizeof result.message,result.code?"Track was not found":"Track queued for playback");}
+        else if(op==ipc::Operation::DeleteTrack){
+            unsigned index=static_cast<unsigned>(g_library.size());
+            for(unsigned i=0;i<g_library.size();i++)if(!std::strcmp(g_library[i].id,payload.item_id)){index=i;break;}
+            if(index>=g_library.size()){
+                result.code=-4;std::snprintf(result.message,sizeof result.message,"未找到该歌曲");
+            }else if(!std::strncmp(g_library[index].path,"smb://",6)||g_library[index].path[0]!='/'||std::strstr(g_library[index].path,"..")){
+                result.code=-5;std::snprintf(result.message,sizeof result.message,"网络共享歌曲不支持删除");
+            }else{
+                char del_path[512]{};std::snprintf(del_path,sizeof del_path,"%s",g_library[index].path);
+                const bool was_current=(index==g_current_track)&&(g_status.playback==ipc::Playback::Playing||g_status.playback==ipc::Playback::Paused||g_status.playback==ipc::Playback::Loading);
+                if(was_current){g_paused=false;g_play_requested=false;++g_track_generation;pthread_cond_broadcast(&g_changed);}
+                pthread_mutex_unlock(&g_mutex);
+                struct stat st{};
+                const bool is_reg=::lstat(del_path,&st)==0&&S_ISREG(st.st_mode);
+                const bool unlinked=is_reg&&::unlink(del_path)==0;
+                pthread_mutex_lock(&g_mutex);
+                if(!unlinked){
+                    result.code=-6;std::snprintf(result.message,sizeof result.message,"删除文件失败");
+                }else{
+                    // Re-locate by path in case library changed while unlocked.
+                    unsigned pos=static_cast<unsigned>(g_library.size());
+                    for(unsigned i=0;i<g_library.size();i++)if(!std::strcmp(g_library[i].path,del_path)){pos=i;break;}
+                    if(pos<g_library.size()){
+                        g_library.erase(g_library.begin()+pos);
+                        std::vector<unsigned> next_queue;next_queue.reserve(g_queue.size());
+                        for(unsigned q:g_queue){
+                            if(q==pos)continue;
+                            next_queue.push_back(q>pos?q-1:q);
+                        }
+                        g_queue.swap(next_queue);
+                        if(g_queue.empty()){g_queue_position=0;g_current_track=0;}
+                        else{
+                            if(g_queue_position>=g_queue.size())g_queue_position=0;
+                            g_current_track=g_queue[g_queue_position];
+                        }
+                        if(was_current){
+                            if(!g_queue.empty()){g_play_requested=true;++g_track_generation;}
+                            else{g_status.title[0]=0;g_status.artist[0]=0;g_status.album[0]=0;g_status.track_id[0]=0;g_status.artwork_path[0]=0;g_status.duration_ms=0;g_status.position_ms=0;}
+                        }
+                        g_status.library_count=static_cast<std::uint32_t>(g_library.size());
+                        g_status.queue_count=static_cast<std::uint32_t>(g_queue.size());
+                        g_status.queue_index=g_queue_position;
+                        ++g_status.library_revision;g_status.sampled_at_ms=mono_ms();++g_status.status_revision;
+                    }
+                    result.code=0;std::snprintf(result.message,sizeof result.message,"已删除歌曲");
+                }
+            }
+        }
         else {
             result.code=-2; std::snprintf(result.message,sizeof result.message,"Unsupported VMT1 operation");
         }

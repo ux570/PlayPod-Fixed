@@ -323,8 +323,19 @@ public:
                     music_diag::log(true, static_cast<std::uint16_t>(queued_operation), music_diag::Stage::ValidatePayloadSize,
                         bytes, 0, 0, static_cast<std::size_t>(bytes), 0, response.request_id);
                 lock();
-                if (valid_reply)
+                if (valid_reply) {
                     std::snprintf(last_command_, sizeof last_command_, "%s", reply.message[0] ? reply.message : (reply.code == 0 ? "Command applied" : "Command queued"));
+                    if (queued_operation == music::ipc::Operation::DeleteTrack && reply.code == 0 && !command_pending_ &&
+                        current_browse_ == music::ipc::Operation::BrowseTracks) {
+                        pending_operation_ = music::ipc::Operation::BrowseTracks;
+                        pending_payload_ = music::ipc::Request{};
+                        pending_payload_.page = page_.header.offset / music::ipc::max_tracks_per_page;
+                        std::snprintf(pending_payload_.query, sizeof pending_payload_.query, "%s", active_query_);
+                        command_pending_ = true;
+                        browse_waiting_ = true;
+                        browse_failed_ = false;
+                    }
+                }
                 unlock();
             }
             lock();
@@ -397,6 +408,14 @@ public:
             }
             operation = music::ipc::Operation::PlayTrack;
             std::snprintf(payload.item_id, sizeof payload.item_id, "%s", command.text);
+        } else if (!std::strcmp(command.control_id, "delete-track")) {
+            lock(); const auto page = page_; const auto browse = current_browse_; unlock();
+            if (browse != music::ipc::Operation::BrowseTracks || command.selected >= page.header.count ||
+                command.selected >= music::ipc::max_tracks_per_page) {
+                std::snprintf(result.message, sizeof result.message, "仅支持删除本地或 U 盘曲库中的歌曲"); return false;
+            }
+            operation = music::ipc::Operation::DeleteTrack;
+            std::snprintf(payload.item_id, sizeof payload.item_id, "%s", page.items[command.selected].id);
         } else if (!std::strcmp(command.control_id, "track-item")) {
             lock(); const auto page = page_; const auto browse = current_browse_; unlock();
             if (command.selected >= page.header.count || command.selected >= music::ipc::max_tracks_per_page) {

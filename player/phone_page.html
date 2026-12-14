@@ -49,6 +49,9 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 .where button{padding:9px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:8px;border-radius:14px}
 .row:active{background:#ffffff14}.row.now{background:#1c4f9466}
+.row-wrap{display:flex;align-items:center;gap:6px}.row-wrap .row{flex:1;min-width:0}
+.del{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#ff8080;font-size:18px}
+.del:active{background:#ff555528}
 .row .pic{flex:none;width:54px;height:54px;border-radius:10px;background:var(--card);display:grid;place-items:center;font-size:26px;color:#6a83bd;overflow:hidden}
 .row img{width:100%;height:100%;object-fit:cover}
 .row div{min-width:0;flex:1}.row div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -218,9 +221,22 @@ function row(it){
  const d=document.createElement('div'),t=document.createElement('span');t.textContent=it.t;d.append(t);
  if(it.s){const m=document.createElement('small');m.textContent=it.s;d.append(m);}
  b.append(p,d);
- if(it.id){b.dataset.id=it.id;b.classList.toggle('now',it.id===s.id);b.onclick=()=>playItem(it.id);}
+ if(it.id){
+  b.dataset.id=it.id;b.classList.toggle('now',it.id===s.id);b.onclick=()=>playItem(it.id);
+  if(view.kind!=='folders'){
+   const wrap=document.createElement('div');wrap.className='row-wrap';
+   const del=document.createElement('button');del.className='del';del.setAttribute('aria-label','删除');
+   del.innerHTML=svg('M6 7h12v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zm3-4h6l1 1h4v2H4V4h4z');
+   del.onclick=e=>{e.stopPropagation();deleteItem(it.id,it.t);};
+   wrap.append(b,del);return wrap;
+  }
+ }
  else b.onclick=()=>{stack.push(view);go({kind:view.kind==='folders'?'folders':'tracks',q:it.q,name:it.t});};
  return b;
+}
+async function deleteItem(id,title){
+ if(!confirm('确定永久删除《'+title+'》吗？此操作无法撤销。'))return;
+ try{await api('delete?'+params({id}),true);toast('已删除歌曲');reload();poll();}catch(e){toast(plain(e));}
 }
 async function playItem(id){try{await api('play?'+params({kind:view.kind,q:view.q,id}),true);toast('已在 PS5 上开始播放');poll();}catch(e){toast(plain(e));}}
 $('all').onclick=()=>playItem('');$('up').onclick=()=>{if(stack.length)go(stack.pop());};

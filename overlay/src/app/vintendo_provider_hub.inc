@@ -29,7 +29,9 @@ std::atomic<bool> card_dirty{true};
 std::atomic<std::uint8_t> audio_spectrum[24]{};
 float visualizer_level[24]{};
 constexpr ui::Palette palette{};
-constexpr std::uint32_t kLeft=0x1u,kUp=0x2u,kRight=0x4u,kDown=0x8u,kSquare=0x10u,kCross=0x80u,kL1=0x400u,kR1=0x800u;
+constexpr std::uint32_t kLeft=0x1u,kUp=0x2u,kRight=0x4u,kDown=0x8u,kSquare=0x10u,kTriangle=0x20u,kCross=0x80u,kL1=0x400u,kR1=0x800u;
+unsigned delete_confirm_slot=0xff;
+std::uint64_t delete_confirm_until=0;
 
 void register_music_card(){
     if(card_registry.find("vintendo-music"))return;
@@ -171,6 +173,26 @@ void page(bool forward,Builder& b){
 }
 void browser_pad(std::uint32_t down,Builder& b){
     const unsigned count=ui::selectable_count(model);
+    if(down&kTriangle){
+        if(selected<model.control_count&&!std::strcmp(model.controls[selected].id,"track-item")&&
+           !std::strcmp(model.controls[selected].icon,"TRK")){
+            const auto now=overlay::now_ms();
+            if(delete_confirm_slot==selected&&now<=delete_confirm_until){
+                delete_confirm_slot=0xff;delete_confirm_until=0;
+                (void)run("delete-track",model.controls[selected].selected,true);
+                refresh(b);
+            }else{
+                delete_confirm_slot=selected;delete_confirm_until=now+3500;
+                if(widgets.now_label){
+                    char warn[200]{};
+                    std::snprintf(warn,sizeof warn,"再按一次 △ 确认永久删除：%.60s（移动光标取消）",model.controls[selected].label);
+                    b.set_text(widgets.now_label,warn);
+                }
+            }
+        }
+        return;
+    }
+    delete_confirm_slot=0xff;delete_confirm_until=0;
     if(down&kCross){
         // Opening a folder starts on its first item; playing a track keeps the cursor.
         const bool opens=selected<model.control_count&&(!std::strcmp(model.controls[selected].id,"folder-item")||

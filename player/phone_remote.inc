@@ -226,6 +226,13 @@ void phone_browse(int fd,const std::string& query,PhoneFolder& cache){
     json_field(out,"more",std::uint64_t(result.header.offset+result.header.count<result.header.total&&result.header.count));
     out+="}";phone_json(fd,out);
 }
+void phone_delete(int fd,const std::string& query){
+    const std::string id=phone_param(query,"id");
+    ipc::Request payload{};
+    if(id.empty()||id.size()>=sizeof payload.item_id){phone_fail(fd,"400 Bad Request","Bad track");return;}
+    std::snprintf(payload.item_id,sizeof payload.item_id,"%s",id.c_str());
+    phone_result(fd,apply_command(ipc::Operation::DeleteTrack,payload));
+}
 void phone_play(int fd,const std::string& query,PhoneFolder& cache){
     const std::string q=phone_param(query,"q"),id=phone_param(query,"id");
     ipc::Result result{};
@@ -279,6 +286,7 @@ void phone_handle(int fd,const std::string& head,PhoneFolder& cache){
         phone_picture(fd,file);
     }else if(post&&path=="/api/cmd")phone_command(fd,query);
     else if(post&&path=="/api/play")phone_play(fd,query,cache);
+    else if(post&&path=="/api/delete")phone_delete(fd,query);
     else phone_fail(fd,"404 Not Found","Not found");
 }
 

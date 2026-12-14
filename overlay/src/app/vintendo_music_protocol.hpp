@@ -26,7 +26,7 @@ enum class Operation : std::uint16_t {
     Status = 1, Play, Pause, TogglePlayback, Next, Previous, SetVolume,
     SetShuffle, SetRepeat, Seek, RefreshLibrary, BrowseArtists, BrowseAlbums,
     BrowsePlaylists, BrowseTracks, PlayTrack, BrowseFolders,
-    WeatherStatus, WeatherSetZip, GetShare, SaveShare
+    WeatherStatus, WeatherSetZip, GetShare, SaveShare, DeleteTrack
 };
 enum class ItemKind : std::uint8_t { Track = 0, Folder = 1 };
 enum class Playback : std::uint8_t { Unavailable, Stopped, Loading, Playing, Paused, Error };
