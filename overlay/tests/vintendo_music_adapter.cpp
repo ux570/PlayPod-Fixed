@@ -62,9 +62,9 @@ static int exchange(void* opaque, const ipc::Header& request, const void* input,
         const auto page_number=request_payload?request_payload->page:0;
         page.header.total=404;
         if(request_payload&&request_payload->value){
-            page.header.offset=192;page.header.reserved=3;page.header.count=16;
+            page.header.offset=195;page.header.reserved=3;page.header.count=15;
         }else{
-            page.header.offset=page_number*16;page.header.count=16;
+            page.header.offset=page_number*15;page.header.count=15;
         }
         for(unsigned i=0;i<page.header.count;i++){
             page.items[i].item_kind = ipc::ItemKind::Folder;

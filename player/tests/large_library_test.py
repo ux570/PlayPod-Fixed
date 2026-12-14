@@ -54,10 +54,10 @@ def main():
 
             artists, artists_ms = timed(12)
             assert struct.unpack_from("<I", artists, 4)[0] == ARTISTS, "artist grouping"
-            albums, albums_ms = timed(13, page=ARTISTS // 16)
+            albums, albums_ms = timed(13, page=(ARTISTS - 1) // 15)
             assert struct.unpack_from("<I", albums, 4)[0] == ARTISTS, "album grouping"
-            assert struct.unpack_from("<H", albums, 12)[0] == ARTISTS % 16, "last album page"
-            last, tracks_ms = timed(15, page=(total - 1) // 16)
+            assert struct.unpack_from("<H", albums, 12)[0] == (ARTISTS % 15 or 15), "last album page"
+            last, tracks_ms = timed(15, page=(total - 1) // 15)
             assert struct.unpack_from("<I", last, 4)[0] == total
             first = last[16:16 + vmt.PAGE_ITEM_SIZE]
             assert first[40:120].split(b"\0", 1)[0].startswith(b"Song "), "track number stripped from title"
@@ -67,7 +67,7 @@ def main():
                 body = vmt.exchange(15, 3, page=page)
                 for i in range(struct.unpack_from("<H", body, 12)[0]):
                     ids.add(body[16 + i * vmt.PAGE_ITEM_SIZE:56 + i * vmt.PAGE_ITEM_SIZE])
-            assert len(ids) == 640, "track ids must be unique"
+            assert len(ids) == 600, "track ids must be unique"
             playlists, _ = timed(14)
             playlist_id = playlists[16:56].split(b"\0", 1)[0]
             mix, playlist_ms = timed(15, query=b"p:" + playlist_id)

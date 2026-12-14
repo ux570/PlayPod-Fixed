@@ -79,20 +79,20 @@ def main():
                     time.sleep(.05)
             assert first is not None, "fixture daemon did not become ready"
             offset, total, count, _, titles = page_info(first)
-            assert (offset, count) == (0, 16)
+            assert (offset, count) == (0, 15)
             assert total == 406, f"expected 404 synthetic + 2 regular folders, got {total}"
-            assert len(titles) == 16
+            assert len(titles) == 15
 
             started = time.monotonic()
             jumped = exchange(17, 2, value=ord("M"))
             offset, total, count, focus, titles = page_info(jumped)
-            assert total == 406 and offset % 16 == 0 and count == 16
+            assert total == 406 and offset % 15 == 0 and count == 15
             assert titles[focus].startswith("M Folder"), (offset, focus, titles)
             jump_target=titles[focus]
 
-            last = exchange(17, 3, page=(total - 1) // 16)
+            last = exchange(17, 3, page=(total - 1) // 15)
             offset, _, count, _, titles = page_info(last)
-            assert offset == 400 and count == 6 and titles[-1].startswith("Z Folder")
+            assert offset == 405 and count == 1 and titles[-1].startswith("Z Folder")
             exchange(17, 4)
             assert time.monotonic() - started < .2, "paging re-read a slow share"
             refresh(5)

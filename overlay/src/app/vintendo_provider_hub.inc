@@ -32,6 +32,7 @@ constexpr ui::Palette palette{};
 constexpr std::uint32_t kLeft=0x1u,kUp=0x2u,kRight=0x4u,kDown=0x8u,kSquare=0x10u,kTriangle=0x20u,kCross=0x80u,kL1=0x400u,kR1=0x800u;
 unsigned delete_confirm_slot=0xff;
 std::uint64_t delete_confirm_until=0;
+std::uint64_t player_delete_until=0;
 
 void register_music_card(){
     if(card_registry.find("vintendo-music"))return;
@@ -65,10 +66,12 @@ void sync_card(Builder& b){
 
 void sync_visualizer(Builder& b){
     if(widgets.browser_view||!widgets.visualizer_bars[0])return;
+    const bool playing=model.control_count>ui::SlotPlay&&model.controls[ui::SlotPlay].checked;
     for(unsigned i=0;i<24;i++){
-        const float target=static_cast<float>(audio_spectrum[i].load(std::memory_order_relaxed));
+        const float target=playing?static_cast<float>(audio_spectrum[i].load(std::memory_order_relaxed)):0.0f;
         const float rate=target>visualizer_level[i]?0.62f:0.20f;
         visualizer_level[i]+=(target-visualizer_level[i])*rate;
+        if(!playing&&visualizer_level[i]<1.0f)visualizer_level[i]=0.0f;
         ui::set_spectrum_bar(b,widgets,i,visualizer_level[i]/255.0f);
     }
 }
@@ -286,6 +289,9 @@ void on_chat(const char*,Builder&){}
 void on_tick(std::uint64_t,Builder& b){
     if(!shown)return;
     if(settings_panel.open){if(card_dirty.exchange(false,std::memory_order_acq_rel)&&!settings_panel.keyboard)sync_settings(b);return;}
+    const auto now=overlay::now_ms();
+    if(player_delete_until&&now>player_delete_until){player_delete_until=0;card_dirty.store(true,std::memory_order_release);}
+    if(delete_confirm_until&&now>delete_confirm_until){delete_confirm_slot=0xff;delete_confirm_until=0;card_dirty.store(true,std::memory_order_release);}
     if(ui::step_cover_flip(b,widgets,model.artwork.uri[0]!=0))return;
     if(card_dirty.exchange(false,std::memory_order_acq_rel))sync_card(b);
     sync_visualizer(b);
@@ -328,8 +334,25 @@ void on_pad(std::uint32_t down,float,float,Builder& b){
     if(down&kSquare){
         if(widgets.browser_view){(void)run("now-playing",0,false);refresh(b);}
         else if(widgets.lyrics_side)ui::flip_cover(widgets);
+        else if(model.duration_ms||(model.control_count>ui::SlotPlay&&model.controls[ui::SlotPlay].enabled)){
+            const auto now=overlay::now_ms();
+            if(player_delete_until&&now<=player_delete_until){
+                player_delete_until=0;
+                (void)run("delete-current",0,true);
+                refresh(b);
+            }else{
+                player_delete_until=now+3500;
+                if(widgets.status){
+                    char warn[160]{};
+                    std::snprintf(warn,sizeof warn,"再按一次 □ 确认永久删除当前歌曲");
+                    b.set_text(widgets.status,warn);
+                    if(widgets.status_ring)(void)b.set_tint(widgets.status_ring,{1.0f,0.35f,0.35f,0.95f});
+                }
+            }
+        }
         return;
     }
+    player_delete_until=0;
     if(!widgets.browser_view&&(down&kR1)){
         if(!(down&kPadRepeat)){ui::flip_cover(widgets);refresh(b);}
         return;

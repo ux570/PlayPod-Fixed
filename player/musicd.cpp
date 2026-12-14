@@ -419,17 +419,72 @@ void refresh_library() {
     char line[160];std::snprintf(line,sizeof line,"library local/USB scan complete tracks=%u playlists=%u elapsed_ms=%llu",
         track_count,playlist_count,static_cast<unsigned long long>(mono_ms()-started));log_line(line);
 }
+std::uint64_t usb_signature(){
+    std::uint64_t h=14695981039346656037ULL;
+    auto mix=[&](std::uint64_t v){h^=v;h*=1099511628211ULL;};
+    static constexpr const char* subs[]{"music","MUSIC","radio"};
+    for(unsigned i=0;i<8;i++){
+        char path[64];
+        for(unsigned s=0;s<3;s++){
+            std::snprintf(path,sizeof path,"/mnt/usb%u/%s",i,subs[s]);
+            struct stat st{};
+            if(::stat(path,&st)==0&&S_ISDIR(st.st_mode)){
+                mix((std::uint64_t(i)<<8)|s);
+                mix(static_cast<std::uint64_t>(st.st_dev));
+                mix(static_cast<std::uint64_t>(st.st_ino));
+                mix(static_cast<std::uint64_t>(st.st_mtime));
+            }
+        }
+    }
+    return h;
+}
 void* library_main(void*){
+    const bool watch_usb=!g_offline&&!g_library_root[0];
+    std::uint64_t last_usb=watch_usb?usb_signature():0;
+    std::uint64_t next_usb_check_ms=mono_ms()+2000ULL;
     for(;;){
+        bool usb_changed=false;
         pthread_mutex_lock(&g_mutex);
-        while(!g_stop.load()&&!g_library_refresh_pending&&!g_share_test_pending)pthread_cond_wait(&g_changed,&g_mutex);
+        while(!g_stop.load()&&!g_library_refresh_pending&&!g_share_test_pending){
+            if(!watch_usb){
+                pthread_cond_wait(&g_changed,&g_mutex);
+            }else{
+                timespec until{};
+                if(::clock_gettime(CLOCK_REALTIME,&until)==0){
+                    until.tv_sec+=2;
+                    (void)pthread_cond_timedwait(&g_changed,&g_mutex,&until);
+                }else{
+                    pthread_cond_wait(&g_changed,&g_mutex);
+                }
+                if(!g_stop.load()&&!g_library_refresh_pending&&!g_share_test_pending&&mono_ms()>=next_usb_check_ms){
+                    next_usb_check_ms=mono_ms()+2000ULL;
+                    pthread_mutex_unlock(&g_mutex);
+                    const std::uint64_t cur=usb_signature();
+                    if(cur!=last_usb){last_usb=cur;usb_changed=true;pthread_mutex_lock(&g_mutex);break;}
+                    pthread_mutex_lock(&g_mutex);
+                }
+            }
+        }
         if(g_stop.load()){pthread_mutex_unlock(&g_mutex);break;}
-        const bool test=g_share_test_pending,refresh=g_library_refresh_pending;
+        const bool test=g_share_test_pending,refresh=g_library_refresh_pending||usb_changed;
         g_share_test_pending=g_library_refresh_pending=false;
         pthread_mutex_unlock(&g_mutex);
         if(test)test_share();
         if(!refresh)continue;
+        if(watch_usb)last_usb=usb_signature();
+        if(usb_changed)log_line("USB storage change detected; refreshing library automatically");
         refresh_library();
+        if(usb_changed){
+            // If the currently playing track was on a USB drive that was just removed, stop cleanly.
+            pthread_mutex_lock(&g_mutex);
+            if(g_status.source==ipc::Source::Usb&&
+               (g_status.playback==ipc::Playback::Playing||g_status.playback==ipc::Playback::Paused)){
+                bool still_present=false;
+                for(const auto& t:g_library)if(!std::strcmp(t.id,g_status.track_id)){still_present=true;break;}
+                if(!still_present){g_paused=false;g_play_requested=false;++g_track_generation;pthread_cond_broadcast(&g_changed);}
+            }
+            pthread_mutex_unlock(&g_mutex);
+        }
         if(g_auto_play){
             pthread_mutex_lock(&g_mutex);
             if(!g_library.empty()&&!g_play_requested){g_play_requested=true;pthread_cond_broadcast(&g_changed);}
@@ -1111,6 +1166,7 @@ void* lyrics_main(void*){
 }
 
 void* player_main(void*) {
+    unsigned consecutive_open_errors = 0;
     for (;;) {
         char track_path[512]{};LibraryTrack track{};unsigned track_index=0;std::uint32_t track_generation=0;
         pthread_mutex_lock(&g_mutex);
@@ -1147,9 +1203,24 @@ void* player_main(void*) {
         if (!decoder || !rate || !channels || channels > kChannelsMax) {
             if (decoder) vr_close(decoder);
             if(track_smb){vr_smb_set_context(nullptr);smb2_destroy_context(track_smb);}
-            set_error("Could not open local audio file");
+            bool skipped = false;
+            if(!g_offline && consecutive_open_errors < 3){
+                pthread_mutex_lock(&g_mutex);
+                if(g_track_generation==track_generation && g_queue.size()>1){
+                    ++consecutive_open_errors;
+                    g_queue_position=(g_queue_position+1)%static_cast<unsigned>(g_queue.size());
+                    g_current_track=g_queue[g_queue_position];
+                    ++g_track_generation;g_play_requested=true;pthread_cond_broadcast(&g_changed);
+                    skipped=true;
+                }
+                pthread_mutex_unlock(&g_mutex);
+            }
+            if(skipped){log_line("skipping unreadable audio track");continue;}
+            consecutive_open_errors = 0;
+            set_error("无法打开音频文件");
             continue;
         }
+        consecutive_open_errors = 0;
         const unsigned long long source_frames = vr_length(decoder);
         const std::uint64_t duration_ms = source_frames ? source_frames * 1000ULL / rate : 0;
         status_track(track,track_index);
@@ -1479,11 +1550,11 @@ void make_smb_folder_page(const ipc::Request& payload,ipc::Page& page){
         const unsigned wanted=payload.value=='#'?0:folder_letter_rank(requested);
         std::size_t target=entries.size()-1;
         for(std::size_t i=0;i<entries.size();++i)if(folder_letter_rank(entries[i].title)>=wanted){target=i;break;}
-        page.header.offset=static_cast<std::uint32_t>(target/ipc::max_tracks_per_page*ipc::max_tracks_per_page);
+        page.header.offset=static_cast<std::uint32_t>(target/ipc::browse_page_size*ipc::browse_page_size);
         page.header.reserved=static_cast<std::uint16_t>(target-page.header.offset);
-    }else page.header.offset=payload.page*ipc::max_tracks_per_page;
+    }else page.header.offset=payload.page*ipc::browse_page_size;
     if(page.header.offset<page.header.total){
-        const unsigned count=std::min<unsigned>(ipc::max_tracks_per_page,page.header.total-page.header.offset);
+        const unsigned count=std::min<unsigned>(ipc::browse_page_size,page.header.total-page.header.offset);
         page.header.count=static_cast<std::uint16_t>(count);
         for(unsigned i=0;i<count;i++){
             const auto& source=entries[page.header.offset+i];auto& out=page.items[i];
@@ -1515,7 +1586,7 @@ void make_smb_folder_page(const ipc::Request& payload,ipc::Page& page){
         queue_folder_art(wanted,true);
     }
     char line[192];std::snprintf(line,sizeof line,"SMB folder browse ok path=%.64s entries=%u tracks=%u page=%u",
-        payload.query,unsigned(page.header.total),unsigned(g_smb_folder_tracks.size()),unsigned(page.header.offset/ipc::max_tracks_per_page));
+        payload.query,unsigned(page.header.total),unsigned(g_smb_folder_tracks.size()),unsigned(page.header.offset/ipc::browse_page_size));
     log_line(line);
 }
 void make_browse_page(const ipc::Header& request,const ipc::Request& payload,ipc::Page& page){
@@ -1525,8 +1596,8 @@ void make_browse_page(const ipc::Header& request,const ipc::Request& payload,ipc
     if(op==ipc::Operation::BrowsePlaylists){
         pthread_mutex_lock(&g_mutex);
         page.header.revision=g_status.library_revision;
-        page.header.total=static_cast<std::uint32_t>(g_playlists.size());page.header.offset=payload.page*ipc::max_tracks_per_page;
-        if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::max_tracks_per_page,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
+        page.header.total=static_cast<std::uint32_t>(g_playlists.size());page.header.offset=payload.page*ipc::browse_page_size;
+        if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::browse_page_size,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
             for(unsigned i=0;i<n;i++){const auto& playlist=g_playlists[page.header.offset+i];auto& out=page.items[i];std::snprintf(out.id,sizeof out.id,"%s",playlist.id);
                 std::snprintf(out.title,sizeof out.title,"%s",playlist.title);std::snprintf(out.subtitle,sizeof out.subtitle,"M3U playlist");}}
         pthread_mutex_unlock(&g_mutex);return;
@@ -1571,14 +1642,14 @@ void make_browse_page(const ipc::Header& request,const ipc::Request& payload,ipc
             if(name[0]&&text_matches(name,payload.query))names.push_back(name);}
         std::sort(names.begin(),names.end(),[](const char* a,const char* b){return std::strcmp(a,b)<0;});
         names.erase(std::unique(names.begin(),names.end(),[](const char* a,const char* b){return !std::strcmp(a,b);}),names.end());
-        page.header.total=static_cast<std::uint32_t>(names.size());page.header.offset=payload.page*ipc::max_tracks_per_page;
-        if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::max_tracks_per_page,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
+        page.header.total=static_cast<std::uint32_t>(names.size());page.header.offset=payload.page*ipc::browse_page_size;
+        if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::browse_page_size,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
             for(unsigned i=0;i<n;i++){const char* name=names[page.header.offset+i];auto& out=page.items[i];std::snprintf(out.id,sizeof out.id,"%08x",track_hash(name));
                 std::snprintf(out.title,sizeof out.title,"%s",name);std::snprintf(out.subtitle,sizeof out.subtitle,"%s",op==ipc::Operation::BrowseArtists?"Artist":"Album");}}
         return;
     }
-    page.header.total=static_cast<std::uint32_t>(tracks.size());page.header.offset=payload.page*ipc::max_tracks_per_page;
-    if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::max_tracks_per_page,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
+    page.header.total=static_cast<std::uint32_t>(tracks.size());page.header.offset=payload.page*ipc::browse_page_size;
+    if(page.header.offset<page.header.total){const unsigned n=std::min<unsigned>(ipc::browse_page_size,page.header.total-page.header.offset);page.header.count=static_cast<std::uint16_t>(n);
         for(unsigned i=0;i<n;i++){const auto& t=*tracks[page.header.offset+i];auto& out=page.items[i];std::snprintf(out.id,sizeof out.id,"%s",t.id);
             std::snprintf(out.title,sizeof out.title,"%.79s",t.title);std::snprintf(out.subtitle,sizeof out.subtitle,"%.36s%s%.36s",t.artist,t.album[0]?" · ":"",t.album);
             std::snprintf(out.artwork_path,sizeof out.artwork_path,"%.159s",t.artwork);}}
@@ -2154,7 +2225,9 @@ int main(int argc,char** argv) {
         if(!provision_key()){
             std::fprintf(stderr,"Vintendo Music relay key provisioning failed closed\n");
             (void)::flock(g_lock,LOCK_UN);::close(g_lock);g_lock=-1;return 3;}
-        g_log=std::fopen(g_log_path,"a");
+        struct stat log_st{};
+        const bool rotate_log_file = (::stat(g_log_path, &log_st) == 0 && log_st.st_size > 512 * 1024);
+        g_log=std::fopen(g_log_path, rotate_log_file ? "w" : "a");
     }
     load_radio_compatible_config();
     g_status.playback=ipc::Playback::Stopped; g_status.source=g_share.enabled?ipc::Source::Smb:ipc::Source::None;
@@ -2255,6 +2328,7 @@ int main(int argc,char** argv) {
     pthread_join(g_player_thread,nullptr);
     if(g_lyrics_thread_started)pthread_join(g_lyrics_thread,nullptr);
     if(g_library_thread_started)pthread_join(g_library_thread,nullptr);
+    if(!g_offline)save_prefs(g_status.independent_volume,g_status.shuffle,g_status.repeat,g_last_track);
     log_line("Vintendo Music stopped cleanly");
     if (g_log) std::fclose(g_log);
     if (g_lock>=0) { (void)::flock(g_lock,LOCK_UN); ::close(g_lock); }

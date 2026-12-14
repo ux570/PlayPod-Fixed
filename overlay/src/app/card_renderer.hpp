@@ -17,17 +17,17 @@
 // text layer, so labels are never hidden under a later background.
 namespace vintendo::ui {
 struct Palette {
-    oui::Color background{0.030f,0.042f,0.085f,0.97f};
-    oui::Color surface{0.085f,0.115f,0.200f,1.0f};
-    oui::Color raised{0.060f,0.085f,0.160f,0.99f};
-    oui::Color disabled_surface{0.060f,0.075f,0.120f,1.0f};
-    oui::Color selected{0.070f,0.200f,0.420f,1.0f};
+    oui::Color background{0.022f,0.032f,0.068f,0.93f};
+    oui::Color surface{0.075f,0.105f,0.195f,0.96f};
+    oui::Color raised{0.050f,0.072f,0.142f,0.96f};
+    oui::Color disabled_surface{0.052f,0.066f,0.108f,0.92f};
+    oui::Color selected{0.075f,0.240f,0.500f,0.98f};
     oui::Color text{0.97f,0.985f,1.0f,1.0f};
-    oui::Color muted{0.66f,0.74f,0.88f,1.0f};
-    oui::Color faint{0.42f,0.50f,0.66f,1.0f};
-    oui::Color accent{0.20f,0.62f,1.0f,1.0f};
-    oui::Color glow{0.36f,0.50f,1.0f,0.95f};
-    oui::Color line{0.20f,0.26f,0.42f,0.70f};
+    oui::Color muted{0.68f,0.76f,0.90f,1.0f};
+    oui::Color faint{0.44f,0.52f,0.68f,1.0f};
+    oui::Color accent{0.18f,0.68f,1.0f,1.0f};
+    oui::Color glow{0.32f,0.58f,1.0f,0.92f};
+    oui::Color line{0.22f,0.30f,0.48f,0.68f};
     oui::Color white{1.0f,1.0f,1.0f,1.0f};
     oui::Color clear{0.0f,0.0f,0.0f,0.0f};
 };
@@ -474,8 +474,15 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     const auto& c=m.controls;
     b.set_text(w.title,m.title);b.set_text(w.subtitle,m.subtitle);b.set_text(w.status,m.status);
     const bool playing=m.control_count>SlotPlay&&c[SlotPlay].checked;
+    const bool is_paused=std::strstr(m.status,"已暂停")!=nullptr;
+    const bool is_error=std::strstr(m.status,"不可用")!=nullptr||std::strstr(m.status,"无法")!=nullptr;
+    const oui::Color state_color=is_error?oui::Color{1.0f,0.38f,0.38f,1.0f}:
+        playing?oui::Color{0.20f,0.88f,0.62f,1.0f}:
+        is_paused?oui::Color{1.0f,0.74f,0.28f,1.0f}:p.accent;
     char path[128];
     asset_path("icon",playing?"play":"pause",path,sizeof path);(void)b.set_image(w.status_icon,path);
+    (void)b.set_tint(w.status_icon,state_color);
+    (void)b.set_tint(w.status_ring,{state_color.r,state_color.g,state_color.b,0.78f});
     // Transport icons and states.
     asset_path("icon",playing?"pause":"play",path,sizeof path);
     if(std::strcmp(path,w.transport_paths[2])&&b.set_image(w.transport_icon[2],path))
@@ -562,7 +569,7 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         b.set_text(w.hint,browser?
             (show_letters?"↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器":
                           "↑ ↓ 选择     × 播放     △ 删除     L1 R1 翻页     ○ 返回     □ 播放器"):
-            "× 确认     L1 快退 / △ 快进     R1 歌词     ○ 关闭");
+            "× 确认   L1/△ 快退快进   □ 删当前歌   R1 歌词   ○ 关闭");
     }
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);
     char crumb[160];

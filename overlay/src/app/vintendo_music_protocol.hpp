@@ -20,6 +20,7 @@ inline constexpr std::uint16_t version = 4;
 inline constexpr std::uint16_t port = 9132;
 inline constexpr std::size_t max_payload = 8192;
 inline constexpr std::size_t max_tracks_per_page = 16;
+inline constexpr std::size_t browse_page_size = 15; // 3 full screens of 5 rows
 
 enum class Kind : std::uint16_t { Request = 1, Response = 2, Event = 3 };
 enum class Operation : std::uint16_t {

@@ -273,8 +273,8 @@ public:
                 const bool folder_jump=queued_operation==music::ipc::Operation::BrowseFolders&&
                     (queued_payload.value=='#'||(queued_payload.value>='A'&&queued_payload.value<='Z')||
                      (queued_payload.value>='a'&&queued_payload.value<='z'));
-                valid_reply = bytes == static_cast<int>(sizeof page) && page.header.count <= music::ipc::max_tracks_per_page &&
-                    (page.header.offset % music::ipc::max_tracks_per_page) == 0 &&
+                valid_reply = bytes == static_cast<int>(sizeof page) && page.header.count <= music::ipc::browse_page_size &&
+                    (page.header.offset % music::ipc::browse_page_size) == 0 &&
                     page.header.offset <= page.header.total && page.header.count <= page.header.total - page.header.offset &&
                     (!folder_jump||!page.header.count||page.header.reserved<page.header.count);
                 if (bytes >= 0 && bytes != static_cast<int>(sizeof page))
@@ -329,7 +329,7 @@ public:
                         current_browse_ == music::ipc::Operation::BrowseTracks) {
                         pending_operation_ = music::ipc::Operation::BrowseTracks;
                         pending_payload_ = music::ipc::Request{};
-                        pending_payload_.page = page_.header.offset / music::ipc::max_tracks_per_page;
+                        pending_payload_.page = page_.header.offset / music::ipc::browse_page_size;
                         std::snprintf(pending_payload_.query, sizeof pending_payload_.query, "%s", active_query_);
                         command_pending_ = true;
                         browse_waiting_ = true;
@@ -408,6 +408,13 @@ public:
             }
             operation = music::ipc::Operation::PlayTrack;
             std::snprintf(payload.item_id, sizeof payload.item_id, "%s", command.text);
+        } else if (!std::strcmp(command.control_id, "delete-current")) {
+            lock(); const auto s = status_; unlock();
+            if (!s.track_id[0] || s.source == music::ipc::Source::Smb) {
+                std::snprintf(result.message, sizeof result.message, "仅支持删除当前播放的本地或 U 盘歌曲"); return false;
+            }
+            operation = music::ipc::Operation::DeleteTrack;
+            std::snprintf(payload.item_id, sizeof payload.item_id, "%s", s.track_id);
         } else if (!std::strcmp(command.control_id, "delete-track")) {
             lock(); const auto page = page_; const auto browse = current_browse_; unlock();
             if (browse != music::ipc::Operation::BrowseTracks || command.selected >= page.header.count ||
@@ -574,7 +581,7 @@ public:
                 result.accepted=true;result.success=true;
                 std::snprintf(result.message,sizeof result.message,"Library page selected");return true;
             } else {
-                const auto current_page = current / music::ipc::max_tracks_per_page;
+                const auto current_page = current / music::ipc::browse_page_size;
                 payload.page = current_page;
                 if (command.selected == 1) {
                     if (current + count >= total) {
@@ -725,7 +732,11 @@ public:
                     current_browse==music::ipc::Operation::BrowsePlaylists?"PLS":"TRK");
                 row.selected = static_cast<std::uint8_t>(item);
                 row.enabled = true;
+                const bool now_playing=!folder&&current_browse==music::ipc::Operation::BrowseTracks&&
+                    s.track_id[0]&&!std::strcmp(source.id,s.track_id);
                 if(folder)std::snprintf(row.value_text,sizeof row.value_text,"文件夹");
+                else if(now_playing&&source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,"▶ 正在播放 · %.30s",source.subtitle);
+                else if(now_playing)std::snprintf(row.value_text,sizeof row.value_text,"▶ 正在播放");
                 else if(source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,"%.42s",source.subtitle);
                 else std::snprintf(row.value_text,sizeof row.value_text,"歌曲");
                 // Thumbnail: a folder's cached cover (see ipc::folder_art_key),
