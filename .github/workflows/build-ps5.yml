@@ -47,9 +47,9 @@ jobs:
           PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
         run: |
           mkdir -p /tmp/ps5-deps /tmp/src
-          curl -fL "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-6.1.0.tar.gz" -o /tmp/src/libsmb2.tar.gz
+          curl -fL "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-6.1.tar.gz" -o /tmp/src/libsmb2.tar.gz
           tar -xzf /tmp/src/libsmb2.tar.gz -C /tmp/src
-          cd /tmp/src/libsmb2-libsmb2-6.1.0
+          cd /tmp/src/libsmb2-libsmb2-6.1
           "$PS5_PAYLOAD_SDK/bin/prospero-cmake" -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/tmp/ps5-deps/libsmb2 \
