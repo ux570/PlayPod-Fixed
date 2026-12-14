@@ -32,6 +32,7 @@ struct ProviderCardSnapshot {
     // Optional now-playing timeline for native progress rendering. Zero duration
     // hides the progress component for providers that do not expose media time.
     std::uint64_t position_ms=0,duration_ms=0;
+    std::uint32_t total_play_minutes=0;
     std::uint32_t revision=0;
     std::uint8_t control_count=0,item_count=0,columns=1;
     bool busy=false,scrollable=false;

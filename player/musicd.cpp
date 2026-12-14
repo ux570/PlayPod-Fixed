@@ -111,6 +111,7 @@ std::uint32_t g_track_generation=0;
 std::uint32_t g_random=0x9e3779b9u;
 std::atomic<bool> g_stop{false};
 std::atomic<unsigned> g_volume_atomic{50};
+std::atomic<std::uint64_t> g_total_play_sec{0};
 char g_last_track[512]{};
 bool g_play_requested = false;
 bool g_paused = false;
@@ -953,6 +954,10 @@ void status_update(ipc::Playback playback, std::uint64_t pos, std::uint64_t dura
     g_status.playback = playback;
     g_status.position_ms = pos;
     g_status.duration_ms = duration;
+    const std::uint64_t mins = g_total_play_sec.load(std::memory_order_relaxed) / 60ULL;
+    const std::uint16_t packed = mins > 65535ULL ? 65535u : static_cast<std::uint16_t>(mins);
+    g_status.reserved[0] = static_cast<std::uint8_t>(packed & 0xffu);
+    g_status.reserved[1] = static_cast<std::uint8_t>((packed >> 8) & 0xffu);
     g_status.sampled_at_ms = mono_ms();
     ++g_status.status_revision;
     pthread_mutex_unlock(&g_mutex);
@@ -1162,6 +1167,8 @@ void* player_main(void*) {
         double phase = 0.0;
         long have = 0;
         std::uint64_t played_frames = 0;
+        std::uint64_t accum_play_frames = 0;
+        std::uint64_t last_total_save_sec = g_total_play_sec.load(std::memory_order_relaxed);
         std::size_t lyric_cursor=0;std::string active_lyric;
         bool ended = false, failed = false;
         FILE* offline = nullptr;
@@ -1269,6 +1276,21 @@ void* player_main(void*) {
                 wrote=relay_resume_playback()&&relay_send_frame('P',0,converted,kGrain*4);
             if (!wrote) { failed=true; break; }
             played_frames+=out_frames;
+            accum_play_frames+=out_frames;
+            if(accum_play_frames>=kRate){
+                const std::uint64_t add_sec=accum_play_frames/kRate;
+                accum_play_frames%=kRate;
+                const std::uint64_t total_now=g_total_play_sec.fetch_add(add_sec,std::memory_order_relaxed)+add_sec;
+                if(!g_offline&&total_now>=last_total_save_sec+15){
+                    last_total_save_sec=total_now;
+                    std::uint8_t pv=50,ps=0;ipc::Repeat pr=ipc::Repeat::Off;char pt[512]{};
+                    pthread_mutex_lock(&g_mutex);
+                    pv=g_status.independent_volume;ps=g_status.shuffle;pr=g_status.repeat;
+                    std::snprintf(pt,sizeof pt,"%s",g_last_track);
+                    pthread_mutex_unlock(&g_mutex);
+                    save_prefs(pv,ps,pr,pt);
+                }
+            }
             status_update(ipc::Playback::Playing,played_frames*1000ULL/kRate,duration_ms);
             const std::uint64_t lyric_position_ms=played_frames*1000ULL/kRate;
             bool lyrics_replaced=false;
@@ -1601,6 +1623,13 @@ void load_prefs(){
             if(r<=static_cast<unsigned>(ipc::Repeat::One))g_status.repeat=static_cast<ipc::Repeat>(r);
         }else if(!std::strncmp(line,"last_track=",11)){
             std::snprintf(g_last_track,sizeof g_last_track,"%.511s",line+11);
+        }else if(!std::strncmp(line,"total_play_sec=",15)){
+            const std::uint64_t sec=std::strtoull(line+15,nullptr,10);
+            g_total_play_sec.store(sec,std::memory_order_relaxed);
+            const std::uint64_t mins=sec/60ULL;
+            const std::uint16_t packed=mins>65535ULL?65535u:static_cast<std::uint16_t>(mins);
+            g_status.reserved[0]=static_cast<std::uint8_t>(packed&0xffu);
+            g_status.reserved[1]=static_cast<std::uint8_t>((packed>>8)&0xffu);
         }
     }
     std::fclose(file);
@@ -1611,8 +1640,9 @@ void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat,cons
     std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
     std::snprintf(tmp,sizeof tmp,"%s.new",path);
     FILE* file=std::fopen(tmp,"wb");if(!file)return;
-    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\nlast_track=%s\n",
-        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat),last_track?last_track:"")>0;
+    const unsigned long long total_sec=static_cast<unsigned long long>(g_total_play_sec.load(std::memory_order_relaxed));
+    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\nlast_track=%s\ntotal_play_sec=%llu\n",
+        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat),last_track?last_track:"",total_sec)>0;
     if(std::fclose(file)!=0||!ok||std::rename(tmp,path)!=0)(void)::unlink(tmp);
 }
 // One playback/library command, from the TV card (VMT1) or a phone.

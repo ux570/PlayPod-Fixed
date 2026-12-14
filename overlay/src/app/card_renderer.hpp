@@ -567,7 +567,10 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);
     char crumb[160];
     if(browser)std::snprintf(crumb,sizeof crumb,"Play POD   /   %.100s",model.controls[0].value_text);
-    else std::snprintf(crumb,sizeof crumb,"Play POD");
+    else if(model.total_play_minutes>=60)
+        std::snprintf(crumb,sizeof crumb,"Play POD   ·   累计听歌 %u小时%u分",
+            unsigned(model.total_play_minutes/60),unsigned(model.total_play_minutes%60));
+    else std::snprintf(crumb,sizeof crumb,"Play POD   ·   累计听歌 %u分钟",unsigned(model.total_play_minutes));
     b.set_text(w.breadcrumb,crumb);
 
     // Lyrics (back of the cover card).

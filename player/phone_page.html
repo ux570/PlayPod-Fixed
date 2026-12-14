@@ -91,7 +91,7 @@ footer{margin-top:26px;text-align:center;font-size:12px}footer a{color:var(--mut
  <input id="upfile" type="file" multiple accept=".mp3,.flac,.wav,.ogg,.lrc,audio/*" hidden>
  <div id="list"></div><div class="note" id="note"></div><div id="end"></div>
 </main>
-<footer><a href="https://github.com/manchildtechnologies-ui/PlayPod" target="_blank" rel="noreferrer">Play Pod 开源项目 (AGPL-3.0)</a></footer></div>
+<footer><div id="total" style="margin-bottom:6px;color:var(--muted)">累计听歌：0分0秒</div><a href="https://github.com/manchildtechnologies-ui/PlayPod" target="_blank" rel="noreferrer">Play Pod 开源项目 (AGPL-3.0)</a></footer></div>
 <nav><div><div class="mini" id="mini" hidden><button id="mt"></button><button id="mp" aria-label="播放"></button></div>
 <div class="tabs"><button id="tabP" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 3v10.6A4 4 0 1 0 11 17V7h7V3z"/></svg>正在播放</button>
 <button id="tabB" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3z"/></svg>曲库浏览</button></div></div></nav>
@@ -143,6 +143,8 @@ function show(){
  if(performance.now()>hold){fill($('vol'),s.vol);$('volt').textContent=s.vol+'%';}
  $('lp').textContent=s.prev||'';$('ln').textContent=s.next||'';
  $('lc').textContent=s.line||(s.lyrics===1?'正在搜索歌词…':s.lyrics===3?'未找到同步歌词':s.lyrics===2?'♪':'开始播放歌曲后显示歌词');
+ const ts=s.total_sec||0,th=Math.floor(ts/3600),tm=Math.floor((ts%3600)/60),tsec=ts%60;
+ $('total').textContent='累计听歌：'+(th?th+'小时':'')+tm+'分'+tsec+'秒';
  $('mt').textContent=has?s.title+(s.artist?' • '+s.artist:''):'';
  $('mini').hidden=!has||$('browse').hidden;
  for(const r of document.querySelectorAll('.row'))r.classList.toggle('now',!!s.id&&r.dataset.id===s.id);

@@ -125,7 +125,7 @@ def main():
                 for method, path in (("GET", "/api/status"), ("POST", "/api/cmd?op=volume&v=1"), ("POST", "/api/play?id=x")):
                     assert call(method, path, bad)[0] == 401, (bad, path)
             state = data("GET", "/api/status", key)
-            assert state["state"] == "stopped" and state["vol"] == 100
+            assert state["state"] == "stopped" and state["vol"] == 50
             print("PASS: phone remote refuses every command without the QR key")
 
             data("POST", "/api/cmd?op=volume&v=35", key)

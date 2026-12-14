@@ -145,7 +145,8 @@ void phone_status(int fd){
     json_field(out,"vol",s.independent_volume);json_field(out,"shuffle",s.shuffle);
     json_field(out,"repeat",static_cast<unsigned>(s.repeat));json_field(out,"lyrics",static_cast<unsigned>(s.lyrics_state));
     char cover[12]{};if(s.artwork_path[0])std::snprintf(cover,sizeof cover,"%08x",track_hash(s.artwork_path));
-    json_field(out,"cover",cover);json_field(out,"queue",s.queue_count);out+="}";phone_json(fd,out);
+    json_field(out,"cover",cover);json_field(out,"queue",s.queue_count);
+    json_field(out,"total_sec",g_total_play_sec.load(std::memory_order_relaxed));out+="}";phone_json(fd,out);
 }
 void phone_result(int fd,const ipc::Result& result){
     if(result.code){phone_fail(fd,"409 Conflict",result.message);return;}

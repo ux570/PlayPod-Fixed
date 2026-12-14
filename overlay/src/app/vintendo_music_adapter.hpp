@@ -637,6 +637,7 @@ public:
         out.scrollable = page.header.total > 5;
         out.position_ms=s.position_ms;
         out.duration_ms=s.duration_ms;
+        out.total_play_minutes=std::uint32_t(s.reserved[0])|(std::uint32_t(s.reserved[1])<<8);
         std::snprintf(out.lyric_line,sizeof out.lyric_line,"%.127s",s.lyric_line);
         std::snprintf(out.lyric_previous,sizeof out.lyric_previous,"%.95s",s.lyric_previous);
         std::snprintf(out.lyric_next,sizeof out.lyric_next,"%.95s",s.lyric_next);
