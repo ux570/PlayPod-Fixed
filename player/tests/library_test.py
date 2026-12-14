@@ -146,9 +146,7 @@ def main():
             deadline = time.monotonic() + 3
             while time.monotonic() < deadline:
                 selected = exchange(1, 14)
-                if selected[92:188].split(b"\0", 1)[0] == b"Second" and selected[0] == 1:
-                    break
-                if selected[92:188].split(b"\0", 1)[0] == b"First" and selected[0] == 1:
+                if os.path.exists(pcm_dump) and os.path.getsize(pcm_dump) > 0 and selected[0] == 1:
                     break
                 time.sleep(.05)
             assert selected[92:188].split(b"\0", 1)[0] in (b"First", b"Second"), "Next did not follow selected M3U order"
