@@ -32,7 +32,7 @@ int main() {
     ok = require(registry.snapshot("vintendo-music", snapshot), "production card status snapshot") && ok;
     ok = require(provider.client.status().library_count == 2,
                  "live status and actual library count") && ok;
-    ok = require(std::strstr(snapshot.status, "Stopped") != nullptr,
+    ok = require(std::strstr(snapshot.status, "Stopped") != nullptr || std::strstr(snapshot.status, "已停止") != nullptr,
                  "daemon playback state") && ok;
     std::printf("STATUS: %s | %s\n", snapshot.subtitle, snapshot.status);
 
@@ -65,9 +65,9 @@ int main() {
         now += 800;
         registry.update_all(now);
         ok = require(registry.snapshot("vintendo-music", snapshot), "live playback status snapshot") && ok;
-        if (std::strstr(snapshot.status, "Playing")) break;
+        if (std::strstr(snapshot.status, "Playing") || std::strstr(snapshot.status, "播放中")) break;
     } while (std::chrono::steady_clock::now() < play_deadline);
-    ok = require(std::strstr(snapshot.status, "Playing") != nullptr,
+    ok = require(std::strstr(snapshot.status, "Playing") != nullptr || std::strstr(snapshot.status, "播放中") != nullptr,
                  "daemon reports selected track playing") && ok;
     ok = require(std::strstr(snapshot.title, "Adapter Track A") != nullptr,
                  "selected real track metadata reflected in card title") && ok;
@@ -85,9 +85,9 @@ int main() {
         now += 800;
         registry.update_all(now);
         ok = require(registry.snapshot("vintendo-music", snapshot), "paused status snapshot") && ok;
-        if (std::strstr(snapshot.status, "Paused")) break;
+        if (std::strstr(snapshot.status, "Paused") || std::strstr(snapshot.status, "已暂停")) break;
     } while (std::chrono::steady_clock::now() < pause_deadline);
-    ok = require(std::strstr(snapshot.status, "Paused") != nullptr,
+    ok = require(std::strstr(snapshot.status, "Paused") != nullptr || std::strstr(snapshot.status, "已暂停") != nullptr,
                  "daemon reports Pause through live card") && ok;
     std::printf("PAUSE: %s\n", snapshot.status);
 

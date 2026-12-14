@@ -82,7 +82,7 @@ def main():
             assert not os.path.exists(config), "a refused change was saved"
             assert save("192.0.2.7", user="me", password="p=w #1")["state"] in (1, 2)
             found = settled()
-            assert found["state"] == 2 and "Found 2" in found["message"], found
+            assert found["state"] == 2 and ("Found 2" in found["message"] or "找到 2" in found["message"]), found
             assert found["has_password"] and not found["password"], "the password was sent back"
             assert os.stat(config).st_mode & 0o77 == 0
             lines = open(config).read().splitlines()
