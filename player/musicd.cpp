@@ -1282,8 +1282,11 @@ void* player_main(void*) {
         else if (!g_stop) {
             pthread_mutex_lock(&g_mutex);const bool switched=g_track_generation!=track_generation;
             const auto repeat=g_status.repeat;const bool has_tracks=!g_queue.empty();
-            if(ended&&!switched&&has_tracks&&(repeat==ipc::Repeat::One||repeat==ipc::Repeat::All)){
-                if(repeat==ipc::Repeat::All){
+            if(ended&&!switched&&has_tracks){
+                bool advance=false;
+                if(repeat==ipc::Repeat::One){
+                    advance=true;
+                }else if(repeat==ipc::Repeat::All){
                     const unsigned n=static_cast<unsigned>(g_queue.size());
                     if(g_status.shuffle){
                         g_random^=g_random<<13;g_random^=g_random>>17;g_random^=g_random<<5;
@@ -1292,8 +1295,19 @@ void* player_main(void*) {
                         g_queue_position=(g_queue_position+1)%n;
                     }
                     g_current_track=g_queue[g_queue_position];
+                    advance=true;
+                }else if(g_status.shuffle&&g_queue.size()>1){
+                    const unsigned n=static_cast<unsigned>(g_queue.size());
+                    g_random^=g_random<<13;g_random^=g_random>>17;g_random^=g_random<<5;
+                    g_queue_position=(g_queue_position+1+(g_random%(n-1)))%n;
+                    g_current_track=g_queue[g_queue_position];
+                    advance=true;
+                }else if(g_queue_position+1<g_queue.size()){
+                    ++g_queue_position;
+                    g_current_track=g_queue[g_queue_position];
+                    advance=true;
                 }
-                track_generation=++g_track_generation;g_play_requested=true;pthread_cond_broadcast(&g_changed);
+                if(advance){track_generation=++g_track_generation;g_play_requested=true;pthread_cond_broadcast(&g_changed);}
             }
             const bool restart=g_play_requested||switched;
             pthread_mutex_unlock(&g_mutex);

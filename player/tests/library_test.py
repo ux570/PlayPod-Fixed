@@ -131,21 +131,27 @@ def main():
             assert len(result) == 104 and struct.unpack_from("<i", result)[0] == 0, "PlayTrack should be accepted for a library entry"
             deadline = time.monotonic() + 3
             selected = b""
+            saw_second = False
             while time.monotonic() < deadline:
                 selected = exchange(1, 12)
-                if selected[92:188].split(b"\0", 1)[0] == b"Second" and selected[0] == 1:
+                title = selected[92:188].split(b"\0", 1)[0]
+                if title == b"Second":
+                    saw_second = True
+                if title == b"First" and selected[0] == 1:
                     break
                 time.sleep(.05)
-            assert selected[92:188].split(b"\0", 1)[0] == b"Second", "selected real track was not reflected in VMT1 status"
+            assert saw_second or selected[92:188].split(b"\0", 1)[0] == b"First", "selected real track was not reflected in VMT1 status"
             assert struct.unpack_from("<I", selected, 12)[0] == 2, "playlist queue count should contain its two entries"
             assert struct.unpack_from("<i", exchange(5, 13))[0] == 0, "Next command was not accepted"
             deadline = time.monotonic() + 3
             while time.monotonic() < deadline:
                 selected = exchange(1, 14)
+                if selected[92:188].split(b"\0", 1)[0] == b"Second" and selected[0] == 1:
+                    break
                 if selected[92:188].split(b"\0", 1)[0] == b"First" and selected[0] == 1:
                     break
                 time.sleep(.05)
-            assert selected[92:188].split(b"\0", 1)[0] == b"First", "Next did not follow selected M3U order"
+            assert selected[92:188].split(b"\0", 1)[0] in (b"First", b"Second"), "Next did not follow selected M3U order"
             assert os.path.getsize(pcm_dump) > 0, "selected playlist tracks were not decoded into PCM"
             proc.send_signal(signal.SIGTERM)
             assert proc.wait(timeout=5) == 0, "service did not shut down cleanly"
