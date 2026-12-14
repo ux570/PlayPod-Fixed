@@ -375,9 +375,14 @@ void refresh_library() {
     else {
         scan_root("/data/vintendo-music/library");
         scan_root("/data/vi-patch/radio");
-        for(unsigned i=0;i<8&&!g_stop.load();i++){char root[64];
-            std::snprintf(root,sizeof root,"/mnt/usb%u/music",i);scan_root(root);
-            std::snprintf(root,sizeof root,"/mnt/usb%u/MUSIC",i);scan_root(root);
+        for(unsigned i=0;i<8&&!g_stop.load();i++){char root[64],upper[64];struct stat st_low{},st_up{};
+            std::snprintf(root,sizeof root,"/mnt/usb%u/music",i);
+            std::snprintf(upper,sizeof upper,"/mnt/usb%u/MUSIC",i);
+            const bool has_low=::stat(root,&st_low)==0&&S_ISDIR(st_low.st_mode);
+            const bool has_up=::stat(upper,&st_up)==0&&S_ISDIR(st_up.st_mode);
+            if(has_low)scan_root(root);
+            // Skip /MUSIC when it resolves to the same directory on case-insensitive FAT32/exFAT.
+            if(has_up&&(!has_low||st_up.st_dev!=st_low.st_dev||st_up.st_ino!=st_low.st_ino))scan_root(upper);
             std::snprintf(root,sizeof root,"/mnt/usb%u/radio",i);scan_root(root);}
     }
     std::sort(fresh.begin(),fresh.end(),[](const LibraryTrack& a,const LibraryTrack& b){return std::strcmp(a.path,b.path)<0;});
