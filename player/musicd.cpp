@@ -79,7 +79,7 @@ pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t g_changed = PTHREAD_COND_INITIALIZER;
 ipc::Status g_status{};
 char g_track[512]{};
-struct LibraryTrack { char path[512]{},id[40]{},title[96]{},artist[80]{},album[80]{},artwork[192]{}; };
+struct LibraryTrack { char path[512]{},id[40]{},title[96]{},artist[80]{},album[80]{},artwork[192]{}; std::uint64_t file_size=0; };
 struct LibraryPlaylist { char path[512]{},id[40]{},title[80]{}; };
 std::vector<LibraryTrack> g_library;
 std::vector<LibraryTrack>* g_scan_target=&g_library;
@@ -195,6 +195,7 @@ void add_track(const char* path) {
                 !std::strcmp(artist,"radio")||!std::strcmp(artist,"music")||!std::strcmp(artist,"vintendo-music")||!std::strncmp(artist,"usb",3);
             if(!artist_root)std::snprintf(item.artist,sizeof item.artist,"%.79s",artist);}}}
     if(std::strncmp(path,"smb://",6)){
+        struct stat st{};if(::stat(path,&st)==0&&st.st_size>0)item.file_size=static_cast<std::uint64_t>(st.st_size);
         char tagged_title[96]{},tagged_artist[80]{},tagged_album[80]{};
         FILE* f=std::fopen(path,"rb");if(f){vintendo::music::metadata::read(f,path,tagged_title,sizeof tagged_title,tagged_artist,sizeof tagged_artist,tagged_album,sizeof tagged_album);std::fclose(f);}
         if(tagged_title[0])std::snprintf(item.title,sizeof item.title,"%s",tagged_title);
@@ -390,6 +391,36 @@ void refresh_library() {
     }
     std::sort(fresh.begin(),fresh.end(),[](const LibraryTrack& a,const LibraryTrack& b){return std::strcmp(a.path,b.path)<0;});
     fresh.erase(std::unique(fresh.begin(),fresh.end(),[](const LibraryTrack& a,const LibraryTrack& b){return !std::strcmp(a.path,b.path);}),fresh.end());
+    if(!g_library_root[0]){
+        // Deduplicate identical copies across local storage and USB drives by
+        // case-insensitive filename + file size, always preferring internal storage.
+        std::unordered_map<std::string,bool> seen_copy;
+        seen_copy.reserve(fresh.size());
+        auto make_copy_key=[](const LibraryTrack& t)->std::string{
+            const char* b=std::strrchr(t.path,'/');b=b?b+1:t.path;
+            std::string key;key.reserve(std::strlen(b)+24);
+            for(const unsigned char* p=reinterpret_cast<const unsigned char*>(b);*p;++p)
+                key.push_back(static_cast<char>(std::tolower(*p)));
+            key.push_back('|');
+            key+=std::to_string(t.file_size);
+            return key;
+        };
+        for(const auto& t:fresh){
+            if(t.file_size&&std::strncmp(t.path,"smb://",6)&&std::strncmp(t.path,"/mnt/usb",8))
+                seen_copy.emplace(make_copy_key(t),true);
+        }
+        std::vector<LibraryTrack> deduped;
+        deduped.reserve(fresh.size());
+        for(auto& t:fresh){
+            if(t.file_size&&!std::strncmp(t.path,"/mnt/usb",8)){
+                const std::string key=make_copy_key(t);
+                if(seen_copy.find(key)!=seen_copy.end())continue;
+                seen_copy.emplace(key,true);
+            }
+            deduped.push_back(std::move(t));
+        }
+        fresh.swap(deduped);
+    }
     std::sort(playlists.begin(),playlists.end(),[](const LibraryPlaylist& a,const LibraryPlaylist& b){return std::strcmp(a.title,b.title)<0;});
     if(g_track[0])for(std::size_t i=0;i<fresh.size();++i)if(!std::strcmp(fresh[i].path,g_track)){std::rotate(fresh.begin(),fresh.begin()+i,fresh.begin()+i+1);break;}
     g_scan_target=&g_library;g_playlist_target=&g_playlists;
@@ -435,6 +466,13 @@ std::uint64_t usb_signature(){
                 mix(static_cast<std::uint64_t>(st.st_mtime));
             }
         }
+    }
+    struct stat local_st{};
+    if(::stat("/data/vintendo-music/library",&local_st)==0&&S_ISDIR(local_st.st_mode)){
+        mix(0x4c4f43414cULL);
+        mix(static_cast<std::uint64_t>(local_st.st_ino));
+        mix(static_cast<std::uint64_t>(local_st.st_mtime));
+        mix(static_cast<std::uint64_t>(local_st.st_nlink));
     }
     return h;
 }

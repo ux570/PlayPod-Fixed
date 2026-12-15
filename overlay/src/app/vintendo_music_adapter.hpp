@@ -371,9 +371,28 @@ public:
         }
         fresh.sampled_at_ms = now_ms;
         lock();
+        const bool library_changed = status_.library_revision != 0 &&
+            (fresh.library_revision != status_.library_revision || fresh.library_count != status_.library_count);
         const bool changed = !same(status_, fresh);
         if (changed) fresh.library_revision = fresh.library_revision ? fresh.library_revision : status_.library_revision + 1;
         status_ = fresh;
+        // Automatically reload the visible local/USB browse page when the
+        // daemon finishes a background rescan (e.g. USB hotplug or upload).
+        if (library_changed && !command_pending_ && !discard_browse_ && !library_home_ &&
+            current_browse_ != music::ipc::Operation::BrowseFolders &&
+            (page_.header.total > 0 || page_.header.count > 0 || browse_failed_)) {
+            const unsigned current_page = page_.header.offset / music::ipc::browse_page_size;
+            const unsigned max_page = fresh.library_count ? (fresh.library_count - 1) / music::ipc::browse_page_size : 0;
+            pending_operation_ = current_browse_;
+            pending_payload_ = music::ipc::Request{};
+            pending_payload_.page = current_page <= max_page ? current_page : max_page;
+            std::snprintf(pending_payload_.query, sizeof pending_payload_.query, "%s", active_query_);
+            browse_retry_ms_ = 0;
+            browse_tries_ = 0;
+            browse_waiting_ = true;
+            browse_failed_ = false;
+            command_pending_ = true;
+        }
         changed_.store(changed, std::memory_order_release);
         unlock();
     }

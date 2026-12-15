@@ -161,9 +161,13 @@ async function loadCover(c){
  else $('front').innerHTML='<span class="none">'+NOTE+'</span>';
  if(old)URL.revokeObjectURL(old);
 }
+let lastRev=0;
 async function poll(){
  if(polling){again=true;return;}polling=true;
- try{const t=performance.now(),r=await(await api('status')).json();s=r;at=(t+performance.now())/2;show();}
+ try{const t=performance.now(),r=await(await api('status')).json();s=r;at=(t+performance.now())/2;show();
+  if(r.rev&&lastRev&&r.rev!==lastRev&&opened&&view.kind!=='folders')reload();
+  if(r.rev)lastRev=r.rev;
+ }
  catch(e){$('state').textContent=plain(e);s.state='';tick();}
  polling=false;if(again){again=false;poll();}
 }
