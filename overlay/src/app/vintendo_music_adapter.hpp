@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "i18n.hpp"
 #include "provider_sdk.hpp"
 #include "vintendo_music_protocol.hpp"
 #ifndef VINTENDO_MUSIC_RUNTIME_ROOT
@@ -327,9 +328,12 @@ public:
                     std::snprintf(last_command_, sizeof last_command_, "%s", reply.message[0] ? reply.message : (reply.code == 0 ? "Command applied" : "Command queued"));
                     if (queued_operation == music::ipc::Operation::DeleteTrack && reply.code == 0 && !command_pending_ &&
                         current_browse_ == music::ipc::Operation::BrowseTracks) {
+                        const unsigned cur_page = page_.header.offset / music::ipc::browse_page_size;
+                        const unsigned new_total = page_.header.total > 0 ? page_.header.total - 1 : 0;
+                        const unsigned max_page = new_total > 0 ? (new_total - 1) / music::ipc::browse_page_size : 0;
                         pending_operation_ = music::ipc::Operation::BrowseTracks;
                         pending_payload_ = music::ipc::Request{};
-                        pending_payload_.page = page_.header.offset / music::ipc::browse_page_size;
+                        pending_payload_.page = cur_page <= max_page ? cur_page : max_page;
                         std::snprintf(pending_payload_.query, sizeof pending_payload_.query, "%s", active_query_);
                         command_pending_ = true;
                         browse_waiting_ = true;
@@ -670,29 +674,29 @@ public:
         out.lyrics_state=static_cast<std::uint8_t>(s.lyrics_state);
         if (s.artwork_path[0]) std::snprintf(out.artwork.uri, sizeof out.artwork.uri, "%s", s.artwork_path);
         out.control_count = 8;
-        const char* playback = s.playback == music::ipc::Playback::Playing ? "播放中" :
-            s.playback == music::ipc::Playback::Paused ? "已暂停" :
-            s.playback == music::ipc::Playback::Loading ? "加载中" :
-            s.playback == music::ipc::Playback::Stopped ? "已停止" : "不可用";
-        const char* source = s.source == music::ipc::Source::Smb ? "SMB 共享" :
-            s.source == music::ipc::Source::Usb ? "U 盘" :
-            s.source == music::ipc::Source::Internal ? "本地存储" :
-            s.source == music::ipc::Source::Stream ? "在线流" : "无曲库";
+        const char* playback = s.playback == music::ipc::Playback::Playing ? i18n::tr("播放中","Playing") :
+            s.playback == music::ipc::Playback::Paused ? i18n::tr("已暂停","Paused") :
+            s.playback == music::ipc::Playback::Loading ? i18n::tr("加载中","Loading") :
+            s.playback == music::ipc::Playback::Stopped ? i18n::tr("已停止","Stopped") : i18n::tr("不可用","Unavailable");
+        const char* source = s.source == music::ipc::Source::Smb ? i18n::tr("SMB 共享","SMB Share") :
+            s.source == music::ipc::Source::Usb ? i18n::tr("U 盘","USB") :
+            s.source == music::ipc::Source::Internal ? i18n::tr("本地存储","Internal") :
+            s.source == music::ipc::Source::Stream ? i18n::tr("在线流","Stream") : i18n::tr("无曲库","No Library");
         const char* detail = s.error[0] ? s.error : command_message;
         if(s.title[0]){
             std::snprintf(out.title,sizeof out.title,"%.63s",s.title);
             if(s.artist[0]&&s.album[0])
                 std::snprintf(out.subtitle,sizeof out.subtitle,"%.43s  ·  %.43s",s.artist,s.album);
             else std::snprintf(out.subtitle,sizeof out.subtitle,"%.95s",s.artist[0]?s.artist:
-                (s.album[0]?s.album:(source[0]?source:"音频播放器")));
+                (s.album[0]?s.album:(source[0]?source:i18n::tr("音频播放器","Audio Player"))));
             std::snprintf(out.status,sizeof out.status,"%s  ·  %s  ·  %llu:%02llu / %llu:%02llu",playback,source,
                 static_cast<unsigned long long>((s.position_ms/1000)/60),static_cast<unsigned long long>((s.position_ms/1000)%60),
                 static_cast<unsigned long long>((s.duration_ms/1000)/60),static_cast<unsigned long long>((s.duration_ms/1000)%60));
             if(s.error[0])std::snprintf(out.status,sizeof out.status,"%s  ·  %s",playback,s.error);
         }else{
-            std::snprintf(out.title,sizeof out.title,"Play POD 音乐");
+            std::snprintf(out.title,sizeof out.title,"%s",i18n::tr("Play POD 音乐","Play POD Music"));
             if(s.error[0])std::snprintf(out.subtitle,sizeof out.subtitle,"%.95s",s.error);
-            else std::snprintf(out.subtitle,sizeof out.subtitle,"%s  ·  共 %u 首歌曲",source,s.library_count);
+            else std::snprintf(out.subtitle,sizeof out.subtitle,i18n::tr("%s  ·  共 %u 首歌曲","%s  ·  %u tracks"),source,s.library_count);
             std::snprintf(out.status,sizeof out.status,"%s%s%s",playback,
                 detail[0]?"  ·  ":"",detail);
         }
@@ -726,17 +730,17 @@ public:
             const unsigned shown=remaining<5?remaining:5;
             const unsigned first=page.header.offset+start+1,last=page.header.offset+start+shown;
             const bool folder_view=current_browse==music::ipc::Operation::BrowseFolders;
-            const char* category=current_browse==music::ipc::Operation::BrowseArtists?"艺术家":
-                current_browse==music::ipc::Operation::BrowseAlbums?"专辑":
-                current_browse==music::ipc::Operation::BrowsePlaylists?"歌单":
-                folder_view?"SMB 文件夹":"全部歌曲";
-            set(out.controls[0],ControlKind::Button,"now-playing","返回播放器");
+            const char* category=current_browse==music::ipc::Operation::BrowseArtists?i18n::tr("艺术家","Artists"):
+                current_browse==music::ipc::Operation::BrowseAlbums?i18n::tr("专辑","Albums"):
+                current_browse==music::ipc::Operation::BrowsePlaylists?i18n::tr("歌单","Playlists"):
+                folder_view?i18n::tr("SMB 文件夹","SMB Folders"):i18n::tr("全部歌曲","All Tracks");
+            set(out.controls[0],ControlKind::Button,"now-playing",i18n::tr("返回播放器","Back to Player"));
             std::snprintf(out.controls[0].value_text,sizeof out.controls[0].value_text,
-                "%s  ·  第 %u-%u / 共 %u 项",active_scope[0]?active_scope:category,first,last,page.header.total);
+                i18n::tr("%s  ·  第 %u-%u / 共 %u 项","%s  ·  %u-%u of %u"),active_scope[0]?active_scope:category,first,last,page.header.total);
             if(folder_view){
-                if(active_folder[0])set(out.controls[0],ControlKind::Button,"folder-up","返回上一级文件夹");
+                if(active_folder[0])set(out.controls[0],ControlKind::Button,"folder-up",i18n::tr("返回上一级文件夹","Parent Folder"));
                 std::snprintf(out.controls[0].value_text,sizeof out.controls[0].value_text,"%.52s  ·  %u-%u / %u",
-                    active_folder[0]?active_folder:"SMB 根目录",first,last,page.header.total);
+                    active_folder[0]?active_folder:i18n::tr("SMB 根目录","SMB Root"),first,last,page.header.total);
             }
             out.control_count=static_cast<std::uint8_t>(shown+1+(folder_view?1:0));
             for (unsigned i = 0; i < shown; ++i) {
@@ -753,11 +757,11 @@ public:
                 row.enabled = true;
                 const bool now_playing=!folder&&current_browse==music::ipc::Operation::BrowseTracks&&
                     s.track_id[0]&&!std::strcmp(source.id,s.track_id);
-                if(folder)std::snprintf(row.value_text,sizeof row.value_text,"文件夹");
-                else if(now_playing&&source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,"▶ 正在播放 · %.30s",source.subtitle);
-                else if(now_playing)std::snprintf(row.value_text,sizeof row.value_text,"▶ 正在播放");
+                if(folder)std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("文件夹","Folder"));
+                else if(now_playing&&source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,i18n::tr("▶ 正在播放 · %.30s","▶ Now Playing · %.30s"),source.subtitle);
+                else if(now_playing)std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("▶ 正在播放","▶ Now Playing"));
                 else if(source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,"%.42s",source.subtitle);
-                else std::snprintf(row.value_text,sizeof row.value_text,"歌曲");
+                else std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("歌曲","Track"));
                 // Thumbnail: a folder's cached cover (see ipc::folder_art_key),
                 // or a track's own local artwork once the daemon has it.
                 if(folder){
@@ -778,16 +782,22 @@ public:
             set(out.controls[0],ControlKind::Button,active_folder[0]?"folder-up":"now-playing",
                 active_folder[0]?"返回上一级文件夹":"返回播放器");
             std::snprintf(out.controls[0].value_text,sizeof out.controls[0].value_text,"%s",
-                browse_waiting?"加载中…":
-                browse_failed?"共享文件夹无响应，请检查设置或重试":"这里没有文件夹或歌曲");
+                browse_waiting?i18n::tr("加载中…","Loading..."):
+                browse_failed?i18n::tr("共享文件夹无响应，请检查设置或重试","Share did not respond; check settings or retry"):
+                i18n::tr("这里没有文件夹或歌曲","No folders or tracks here"));
             letter_control(out.controls[1]);
         } else if(library_home){
-            static constexpr const char* labels[]{"SMB 文件夹","全部歌曲","艺术家","专辑","歌单","刷新曲库"};
+            static constexpr const char* labels_zh[]{"SMB 文件夹","全部歌曲","艺术家","专辑","歌单","刷新曲库"};
+            static constexpr const char* labels_en[]{"SMB Folders","All Tracks","Artists","Albums","Playlists","Refresh Library"};
             static constexpr const char* icons[]{"FOL","TRK","ART","ALB","PLS","RFR"};
-            static constexpr const char* details[]{"按目录浏览网络共享音乐","本地和 U 盘里的全部歌曲",
+            static constexpr const char* details_zh[]{"按目录浏览网络共享音乐","本地和 U 盘里的全部歌曲",
                 "按艺术家分组浏览","按专辑分组浏览","M3U 播放列表","重新扫描本地与 U 盘曲库"};
-            set(out.controls[0],ControlKind::Button,"now-playing","返回播放器");
-            std::snprintf(out.controls[0].value_text,sizeof out.controls[0].value_text,"曲库  ·  共 %u 首歌曲",s.library_count);
+            static constexpr const char* details_en[]{"Browse network share folders","All local and USB tracks",
+                "Browse by artist","Browse by album","M3U playlists","Rescan local and USB storage"};
+            const char* const* labels=i18n::is_english()?labels_en:labels_zh;
+            const char* const* details=i18n::is_english()?details_en:details_zh;
+            set(out.controls[0],ControlKind::Button,"now-playing",i18n::tr("返回播放器","Back to Player"));
+            std::snprintf(out.controls[0].value_text,sizeof out.controls[0].value_text,i18n::tr("曲库  ·  共 %u 首歌曲","Library  ·  %u tracks"),s.library_count);
             for(unsigned i=0;i<6;i++){
                 auto& row=out.controls[i+1];
                 set(row,ControlKind::Button,"library-category",labels[i]);
@@ -814,37 +824,39 @@ public:
             auto& next=out.controls[4];
             set(next,ControlKind::Button,"next","Next");next.enabled=available;
             auto repeat_menu=[&](CardControl& c){
-                set(c,ControlKind::Menu,"repeat","循环模式");c.enabled=available;
+                set(c,ControlKind::Menu,"repeat",i18n::tr("循环模式","Repeat"));c.enabled=available;
                 c.selected=static_cast<std::uint8_t>(s.repeat);c.item_count=3;
-                std::snprintf(c.items[0],sizeof c.items[0],"关闭");
-                std::snprintf(c.items[1],sizeof c.items[1],"列表循环");
-                std::snprintf(c.items[2],sizeof c.items[2],"单曲循环");
+                std::snprintf(c.items[0],sizeof c.items[0],"%s",i18n::tr("关闭","Off"));
+                std::snprintf(c.items[1],sizeof c.items[1],"%s",i18n::tr("列表循环","All"));
+                std::snprintf(c.items[2],sizeof c.items[2],"%s",i18n::tr("单曲循环","One"));
             };
             repeat_menu(out.controls[5]);
             auto& volume=out.controls[6];
-            set(volume,ControlKind::Slider,"volume","音乐音量");
+            set(volume,ControlKind::Slider,"volume",i18n::tr("音乐音量","Music Volume"));
             volume.minimum=0;volume.maximum=100;volume.step=5;volume.value=s.independent_volume;
             std::snprintf(volume.value_text,sizeof volume.value_text,"%u%%",unsigned(s.independent_volume));
             volume.enabled=available;
             repeat_menu(out.controls[7]);
             auto& shuffle_row=out.controls[8];
-            set(shuffle_row,ControlKind::Toggle,"shuffle","随机播放");shuffle_row.checked=s.shuffle!=0;shuffle_row.enabled=available;
+            set(shuffle_row,ControlKind::Toggle,"shuffle",i18n::tr("随机播放","Shuffle"));shuffle_row.checked=s.shuffle!=0;shuffle_row.enabled=available;
             auto& folders=out.controls[9];
-            set(folders,ControlKind::Button,"browse-smb","浏览 SMB 共享文件夹");folders.enabled=true;
+            set(folders,ControlKind::Button,"browse-smb",i18n::tr("浏览 SMB 共享文件夹","Browse SMB Shares"));folders.enabled=true;
             auto& views=out.controls[10];
-            set(views,ControlKind::Menu,"library-view","本地与 U 盘曲库");views.enabled=available;
+            set(views,ControlKind::Menu,"library-view",i18n::tr("本地与 U 盘曲库","Local & USB Library"));views.enabled=available;
             views.item_count=5;
-            std::snprintf(views.items[4],sizeof views.items[4],"刷新曲库");
-            std::snprintf(views.items[0],sizeof views.items[0],"全部歌曲");
-            std::snprintf(views.items[1],sizeof views.items[1],"艺术家");
-            std::snprintf(views.items[2],sizeof views.items[2],"专辑");
-            std::snprintf(views.items[3],sizeof views.items[3],"歌单");
+            std::snprintf(views.items[4],sizeof views.items[4],"%s",i18n::tr("刷新曲库","Refresh"));
+            std::snprintf(views.items[0],sizeof views.items[0],"%s",i18n::tr("全部歌曲","All Tracks"));
+            std::snprintf(views.items[1],sizeof views.items[1],"%s",i18n::tr("艺术家","Artists"));
+            std::snprintf(views.items[2],sizeof views.items[2],"%s",i18n::tr("专辑","Albums"));
+            std::snprintf(views.items[3],sizeof views.items[3],"%s",i18n::tr("歌单","Playlists"));
             views.selected=view_selection<5?view_selection:2;
             auto& phone=out.controls[11];
-            set(phone,ControlKind::Button,"phone","手机");phone.enabled=true;
+            set(phone,ControlKind::Button,"phone",i18n::tr("手机","Phone"));phone.enabled=true;
             auto& settings=out.controls[12];
-            set(settings,ControlKind::Button,"settings","设置");settings.enabled=true;
-            out.control_count=13;
+            set(settings,ControlKind::Button,"settings",i18n::tr("设置","Settings"));settings.enabled=true;
+            auto& del=out.controls[13];
+            set(del,ControlKind::Button,"delete-current",i18n::tr("删除","Delete"));del.enabled=available&&s.track_id[0]!=0&&s.source!=music::ipc::Source::Smb;
+            out.control_count=14;
         }
         return true;
     }

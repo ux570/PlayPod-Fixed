@@ -1837,6 +1837,7 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
                 result.code=-5;std::snprintf(result.message,sizeof result.message,"网络共享歌曲不支持删除");
             }else{
                 char del_path[512]{};std::snprintf(del_path,sizeof del_path,"%s",g_library[index].path);
+                const bool was_shown=!std::strcmp(g_status.track_id,payload.item_id);
                 const bool was_current=(index==g_current_track)&&(g_status.playback==ipc::Playback::Playing||g_status.playback==ipc::Playback::Paused||g_status.playback==ipc::Playback::Loading);
                 if(was_current){g_paused=false;g_play_requested=false;++g_track_generation;pthread_cond_broadcast(&g_changed);}
                 pthread_mutex_unlock(&g_mutex);
@@ -1853,19 +1854,40 @@ ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
                     if(pos<g_library.size()){
                         g_library.erase(g_library.begin()+pos);
                         std::vector<unsigned> next_queue;next_queue.reserve(g_queue.size());
-                        for(unsigned q:g_queue){
-                            if(q==pos)continue;
+                        unsigned removed_before=0;
+                        for(unsigned qi=0;qi<g_queue.size();++qi){
+                            const unsigned q=g_queue[qi];
+                            if(q==pos){if(qi<g_queue_position)++removed_before;continue;}
                             next_queue.push_back(q>pos?q-1:q);
                         }
                         g_queue.swap(next_queue);
                         if(g_queue.empty()){g_queue_position=0;g_current_track=0;}
                         else{
+                            if(g_queue_position>=removed_before)g_queue_position-=removed_before;
                             if(g_queue_position>=g_queue.size())g_queue_position=0;
                             g_current_track=g_queue[g_queue_position];
                         }
+                        if(!std::strcmp(g_last_track,del_path)){
+                            if(!g_library.empty())std::snprintf(g_last_track,sizeof g_last_track,"%s",g_library[g_current_track].path);
+                            else g_last_track[0]=0;
+                            persist_prefs=true;
+                        }
                         if(was_current){
                             if(!g_queue.empty()){g_play_requested=true;++g_track_generation;}
-                            else{g_status.title[0]=0;g_status.artist[0]=0;g_status.album[0]=0;g_status.track_id[0]=0;g_status.artwork_path[0]=0;g_status.duration_ms=0;g_status.position_ms=0;}
+                            else{g_status.title[0]=0;g_status.artist[0]=0;g_status.album[0]=0;g_status.track_id[0]=0;g_status.artwork_path[0]=0;g_status.duration_ms=0;g_status.position_ms=0;g_status.source=ipc::Source::None;}
+                        }else if(was_shown){
+                            if(!g_queue.empty()){
+                                const auto& t=g_library[g_current_track];
+                                std::snprintf(g_status.track_id,sizeof g_status.track_id,"%s",t.id);
+                                std::snprintf(g_status.title,sizeof g_status.title,"%s",t.title);
+                                std::snprintf(g_status.artist,sizeof g_status.artist,"%s",t.artist);
+                                std::snprintf(g_status.album,sizeof g_status.album,"%s",t.album);
+                                std::snprintf(g_status.artwork_path,sizeof g_status.artwork_path,"%s",t.artwork);
+                                g_status.duration_ms=0;g_status.position_ms=0;
+                                g_status.source=std::strstr(t.path,"/mnt/usb")?ipc::Source::Usb:ipc::Source::Internal;
+                            }else{
+                                g_status.title[0]=0;g_status.artist[0]=0;g_status.album[0]=0;g_status.track_id[0]=0;g_status.artwork_path[0]=0;g_status.duration_ms=0;g_status.position_ms=0;g_status.source=ipc::Source::None;
+                            }
                         }
                         g_status.library_count=static_cast<std::uint32_t>(g_library.size());
                         g_status.queue_count=static_cast<std::uint32_t>(g_queue.size());

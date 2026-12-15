@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "i18n.hpp"
 #include "overlay_ui.hpp"
 #include "provider_sdk.hpp"
 #include <cstdio>
@@ -33,10 +34,10 @@ struct Palette {
 };
 
 inline constexpr const char* music_assets="/user/data/vintendo-native-ui/music/assets/";
-inline constexpr unsigned kPlayerControls=13,kTransport=5,kSettings=5,kBrowserRows=7,kFlipFrames=12;
+inline constexpr unsigned kPlayerControls=14,kTransport=5,kSettings=5,kBrowserRows=7,kFlipFrames=12;
 // Player control order (see VintendoMusicClient::snapshot).
 enum PlayerSlot : unsigned { SlotLyrics=0,SlotShuffle,SlotPrevious,SlotPlay,SlotNext,SlotRepeat,
-    SlotVolume,SlotRepeatRow,SlotShuffleRow,SlotFolders,SlotViews,SlotPhone,SlotSettings };
+    SlotVolume,SlotRepeatRow,SlotShuffleRow,SlotFolders,SlotViews,SlotPhone,SlotSettings,SlotDelete };
 
 struct CardWidgets {
     oui::Rect bounds{};
@@ -47,6 +48,7 @@ struct CardWidgets {
     // Phone remote: header button and its QR panel.
     void* phone_bg=nullptr;void* phone_ring=nullptr;void* phone_icon=nullptr;void* phone_text=nullptr;oui::Rect phone_button{};
     void* settings_bg=nullptr;void* settings_ring=nullptr;void* settings_icon=nullptr;void* settings_text=nullptr;oui::Rect settings_button{};
+    void* delete_bg=nullptr;void* delete_ring=nullptr;void* delete_text=nullptr;oui::Rect delete_button{};
     void* modal_bg=nullptr;void* modal_ring=nullptr;void* modal_qr=nullptr;void* modal_layer=nullptr;
     void* modal_title=nullptr;void* modal_help=nullptr;void* modal_address=nullptr;void* modal_note=nullptr;void* modal_close=nullptr;
     bool phone_open=false;
@@ -85,7 +87,7 @@ struct CardWidgets {
     // State.
     char lyric_cache[3][128]{};int lyric_state_cache=-1;int letter_index=-1;
     bool lyrics_side=false,flipping=false;unsigned flip_frame=0;
-    bool letter_visible=false,browser_view=false,music_card=false,laid_out=false;
+    bool letter_visible=false,browser_view=false,music_card=false,laid_out=false,lang_english=false;
 };
 
 inline void asset_path(const char* kind,const char* name,char* out,std::size_t capacity){
@@ -154,6 +156,9 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.settings_bg=add_shape(b,out.settings_button,"pill-126",p.surface);
     out.settings_ring=add_shape(b,out.settings_button,"pill-126-ring",p.accent);
     out.settings_icon=add_icon(b,{out.settings_button.x+16,out.settings_button.y+10,22,22},"settings",p.muted);
+    out.delete_button=at(W-572,14,126,42);
+    out.delete_bg=add_shape(b,out.delete_button,"pill-126",p.surface);
+    out.delete_ring=add_shape(b,out.delete_button,"pill-126-ring",{1.0f,0.40f,0.40f,0.95f});
 
     // Now playing.
     out.art_bounds=at(40,84,268,260);
@@ -288,10 +293,11 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
         void* l=b.add_label(out.text_layer,rel(out,r),"");
         if(l)b.set_text_style(l,size,weight,color,align);return l;
     };
-    out.breadcrumb=label(at(66,20,W-520,26),15,1,{0.50f,0.68f,1.0f,1.0f},0);
+    out.breadcrumb=label(at(66,20,W-650,26),15,1,{0.50f,0.68f,1.0f,1.0f},0);
     out.lyrics_text=label({out.lyrics_button.x+46,out.lyrics_button.y+7,74,28},15,1,p.text,0);
     out.phone_text=label({out.phone_button.x+46,out.phone_button.y+7,74,28},15,1,p.text,0);
     out.settings_text=label({out.settings_button.x+44,out.settings_button.y+7,78,28},15,1,p.text,0);
+    out.delete_text=label({out.delete_button.x+6,out.delete_button.y+7,114,28},15,1,{1.0f,0.72f,0.72f,1.0f},1);
     out.title=label(at(338,82,W-378,52),36,1,p.text,0);
     out.subtitle=label(at(340,134,W-380,30),19,0,p.muted,0);
     out.status=label(at(388,182,280,28),15,1,p.text,0);
@@ -324,14 +330,16 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.hint=label(at(34,H-38,W-68,24),14,0,p.faint,1);
     if(!out.breadcrumb||!out.title||!out.subtitle||!out.status||!out.lyric_label||!out.hint)return false;
     (void)b.set_text_valign(out.lyric_label,1);
-    b.set_text(out.lyrics_text,"歌词");
-    b.set_text(out.phone_text,"手机");
-    b.set_text(out.settings_text,"设置");
-    b.set_text(out.spectrum_caption,"实时音频频谱");
-    b.set_text(out.lyric_title,"同步歌词");
-    b.set_text(out.format_label,"48 kHz  ·  立体声");
-    static const char* row_names[kSettings]{"音乐音量","循环模式","随机播放","浏览 SMB 共享文件夹","本地与 U 盘曲库"};
-    for(unsigned i=0;i<kSettings;i++)b.set_text(out.row_label[i],row_names[i]);
+    b.set_text(out.lyrics_text,i18n::tr("歌词","Lyrics"));
+    b.set_text(out.phone_text,i18n::tr("手机","Phone"));
+    b.set_text(out.settings_text,i18n::tr("设置","Settings"));
+    b.set_text(out.delete_text,i18n::tr("✕ 删除","✕ Delete"));
+    b.set_text(out.spectrum_caption,i18n::tr("实时音频频谱","LIVE SPECTRUM"));
+    b.set_text(out.lyric_title,i18n::tr("同步歌词","SYNCED LYRICS"));
+    b.set_text(out.format_label,i18n::tr("48 kHz  ·  立体声","48 kHz  ·  Stereo"));
+    static const char* row_names_zh[kSettings]{"音乐音量","循环模式","随机播放","浏览 SMB 共享文件夹","本地与 U 盘曲库"};
+    static const char* row_names_en[kSettings]{"Music Volume","Repeat Mode","Shuffle","Browse SMB Shares","Local & USB Library"};
+    for(unsigned i=0;i<kSettings;i++)b.set_text(out.row_label[i],(i18n::is_english()?row_names_en:row_names_zh)[i]);
     // QR panel, above everything else.
     const oui::Rect modal=at((W-560)*0.5f,110,560,570);
     out.modal_bg=add_shape(b,modal,"modal",{0.045f,0.065f,0.130f,1.0f});
@@ -348,8 +356,8 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.modal_note=modal_label(482,26,15,0,p.muted);
     out.modal_close=modal_label(528,26,14,0,p.faint);
     if(!out.modal_title||!out.modal_help)return false;
-    b.set_text(out.modal_note,"手机必须与这台 PS5 连接在同一个局域网。");
-    b.set_text(out.modal_close,"○ 关闭");
+    b.set_text(out.modal_note,i18n::tr("手机必须与这台 PS5 连接在同一个局域网。","Phone and PS5 must be on the same local network."));
+    b.set_text(out.modal_close,i18n::tr("○ 关闭","○ Close"));
     out.laid_out=false; // the first sync applies the view
     return true;
 }
@@ -382,14 +390,17 @@ inline void show_phone_panel(oui::Builder& b,CardWidgets& w,bool open,const char
     const bool shown=ready&&b.set_image(w.modal_qr,picture);
     b.set_visible(w.modal_qr,shown);
     if(!open)return;
-    b.set_text(w.modal_title,ready?"手机远程控制":"手机控制未就绪");
-    b.set_text(w.modal_help,ready?"用手机相机扫码即可直接遥控":"请检查 PS5 是否已连接到局域网");
+    b.set_text(w.modal_title,ready?i18n::tr("手机远程控制","Phone Remote"):i18n::tr("手机控制未就绪","Phone Remote Not Ready"));
+    b.set_text(w.modal_help,ready?i18n::tr("用手机相机扫码即可直接遥控","Scan with your phone camera to control playback"):i18n::tr("请检查 PS5 是否已连接到局域网","Check that your PS5 is connected to the local network"));
+    b.set_text(w.modal_note,i18n::tr("手机必须与这台 PS5 连接在同一个局域网。","Phone and PS5 must be on the same local network."));
+    b.set_text(w.modal_close,i18n::tr("○ 关闭","○ Close"));
     b.set_text(w.modal_address,address);
 }
 
 // Widgets that belong to the player only / browser only.
 template<class F> void for_player_widgets(CardWidgets& w,F f){
-    for(void* x:{w.lyrics_bg,w.lyrics_icon,w.lyrics_text,w.phone_bg,w.phone_icon,w.phone_text,w.settings_bg,w.settings_icon,w.settings_text,w.status_pill,w.status_ring,w.status_icon,w.status,
+    for(void* x:{w.lyrics_bg,w.lyrics_icon,w.lyrics_text,w.phone_bg,w.phone_icon,w.phone_text,w.settings_bg,w.settings_icon,w.settings_text,
+                 w.delete_bg,w.delete_text,w.status_pill,w.status_ring,w.status_icon,w.status,
                  w.format_pill,w.format_ring,w.format_icon,w.format_label,w.spectrum_caption,w.title,w.subtitle,
                  w.list_bg,w.list_ring,w.volume_track,w.volume_fill,w.volume_knob,w.volume_value,w.repeat_left,
                  w.repeat_value,w.repeat_right,w.switch_track,w.switch_knob,w.folders_chevron,w.views_value,
@@ -474,8 +485,8 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     const auto& c=m.controls;
     b.set_text(w.title,m.title);b.set_text(w.subtitle,m.subtitle);b.set_text(w.status,m.status);
     const bool playing=m.control_count>SlotPlay&&c[SlotPlay].checked;
-    const bool is_paused=std::strstr(m.status,"已暂停")!=nullptr;
-    const bool is_error=std::strstr(m.status,"不可用")!=nullptr||std::strstr(m.status,"无法")!=nullptr;
+    const bool is_paused=std::strstr(m.status,"已暂停")!=nullptr||std::strstr(m.status,"Paused")!=nullptr;
+    const bool is_error=std::strstr(m.status,"不可用")!=nullptr||std::strstr(m.status,"无法")!=nullptr||std::strstr(m.status,"Unavailable")!=nullptr||std::strstr(m.status,"Error")!=nullptr;
     const oui::Color state_color=is_error?oui::Color{1.0f,0.38f,0.38f,1.0f}:
         playing?oui::Color{0.20f,0.88f,0.62f,1.0f}:
         is_paused?oui::Color{1.0f,0.74f,0.28f,1.0f}:p.accent;
@@ -506,7 +517,7 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     b.set_text(w.volume_value,c[SlotVolume].value_text);
     // Repeat / shuffle / views.
     const auto& rp=c[SlotRepeatRow];
-    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:"关闭");
+    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:i18n::tr("关闭","Off"));
     const bool shuffle=c[SlotShuffleRow].checked;
     (void)b.set_tint(w.switch_track,shuffle?p.accent:oui::Color{0.22f,0.27f,0.42f,1.0f});
     b.set_rect(w.switch_knob,{w.switch_bounds.x+(shuffle?36.0f:4.0f),w.switch_bounds.y+4,22,22});
@@ -524,7 +535,7 @@ inline void sync_browser(oui::Builder& b,const providers::ProviderCardSnapshot& 
         b.set_rect(w.browser_bg[i],r);b.set_rect(w.browser_ring[i],r);
         b.set_rect(w.browser_title[i],rel(w,{r.x+88,r.y+8,r.w-120,30}));
         b.set_rect(w.browser_detail[i],rel(w,{r.x+88,r.y+40,r.w-120,24}));
-        b.set_text(w.browser_title[i],!std::strcmp(c.id,"now-playing")?"返回播放器":c.label);
+        b.set_text(w.browser_title[i],!std::strcmp(c.id,"now-playing")?i18n::tr("返回播放器","Back to Player"):c.label);
         char detail[96]{};
         if(c.value_text[0])std::snprintf(detail,sizeof detail,"%s",c.value_text);
         b.set_text(w.browser_detail[i],detail);
@@ -540,7 +551,7 @@ inline void sync_browser(oui::Builder& b,const providers::ProviderCardSnapshot& 
     if(w.now_label){
         char now[200]{};
         if(m.duration_ms)std::snprintf(now,sizeof now,"%.60s   ·   %.110s",m.title,m.lyric_line[0]?m.lyric_line:m.subtitle);
-        else std::snprintf(now,sizeof now,"当前未播放   ·   选择一首歌曲开始播放");
+        else std::snprintf(now,sizeof now,"%s",i18n::tr("当前未播放   ·   选择一首歌曲开始播放","Not playing   ·   Select a track to play"));
         b.set_text(w.now_label,now);
     }
 }
@@ -553,7 +564,23 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
     const bool show_letters=letter_control>=0;
     const bool browser=is_browser(model);
     const bool has_art=model.artwork.uri[0]!=0;
-    if(w.letter_visible!=show_letters||w.browser_view!=browser||!w.laid_out){
+    const bool lang_changed=!w.laid_out||w.lang_english!=i18n::is_english();
+    if(lang_changed){
+        w.lang_english=i18n::is_english();
+        b.set_text(w.lyrics_text,i18n::tr("歌词","Lyrics"));
+        b.set_text(w.phone_text,i18n::tr("手机","Phone"));
+        b.set_text(w.settings_text,i18n::tr("设置","Settings"));
+        b.set_text(w.delete_text,i18n::tr("✕ 删除","✕ Delete"));
+        b.set_text(w.spectrum_caption,i18n::tr("实时音频频谱","LIVE SPECTRUM"));
+        b.set_text(w.lyric_title,i18n::tr("同步歌词","SYNCED LYRICS"));
+        b.set_text(w.format_label,i18n::tr("48 kHz  ·  立体声","48 kHz  ·  Stereo"));
+        b.set_text(w.letter_title,i18n::tr("按字母跳转","JUMP TO LETTER"));
+        b.set_text(w.letter_hint,i18n::tr("← → 跳转","← → Jump"));
+        static const char* row_names_zh[kSettings]{"音乐音量","循环模式","随机播放","浏览 SMB 共享文件夹","本地与 U 盘曲库"};
+        static const char* row_names_en[kSettings]{"Music Volume","Repeat Mode","Shuffle","Browse SMB Shares","Local & USB Library"};
+        for(unsigned i=0;i<kSettings;i++)b.set_text(w.row_label[i],(w.lang_english?row_names_en:row_names_zh)[i]);
+    }
+    if(w.letter_visible!=show_letters||w.browser_view!=browser||!w.laid_out||lang_changed){
         if(!w.laid_out)show_phone_panel(b,w,false);
         w.letter_visible=show_letters;w.browser_view=browser;w.laid_out=true;
         if(browser)w.flipping=false;
@@ -562,32 +589,35 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         for(unsigned i=0;i<kBrowserRows;i++)if(browser)b.set_visible(w.browser_ring[i],false);
         else for(void* x:{w.browser_bg[i],w.browser_ring[i],w.browser_thumb[i],w.browser_title[i],w.browser_detail[i]})b.set_visible(x,false);
         if(!browser)for(void* x:{w.progress_track,w.progress_fill,w.progress_knob,w.time_left,w.time_right})b.set_visible(x,true);
-        else for(void* x:{w.progress_track,w.progress_fill,w.progress_knob,w.time_left,w.time_right,w.lyrics_ring,w.phone_ring,w.settings_ring})b.set_visible(x,false);
+        else for(void* x:{w.progress_track,w.progress_fill,w.progress_knob,w.time_left,w.time_right,w.lyrics_ring,w.phone_ring,w.settings_ring,w.delete_ring})b.set_visible(x,false);
         for(unsigned i=0;i<kTransport;i++)b.set_visible(w.transport_ring[i],false);
         for(unsigned i=0;i<kSettings;i++){b.set_visible(w.row_bg[i],false);b.set_visible(w.row_ring[i],false);}
         b.set_visible(w.letter_rail,show_letters);b.set_visible(w.letter_layer,show_letters);b.set_visible(w.letter_selected,show_letters);
         b.set_text(w.hint,browser?
-            (show_letters?"↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器":
-                          "↑ ↓ 选择     × 播放     △ 删除     L1 R1 翻页     ○ 返回     □ 播放器"):
-            "× 确认   L1/△ 快退快进   □ 删当前歌   R1 歌词   ○ 关闭");
+            (show_letters?i18n::tr("↑ ↓ 选择     × 打开     ← → 字母     L1 R1 翻页     ○ 返回     □ 播放器",
+                                   "↑ ↓ Select     × Open     ← → Letter     L1 R1 Page     ○ Back     □ Player"):
+                          i18n::tr("↑ ↓ 选择     × 播放     △ 删除     L1 R1 翻页     ○ 返回     □ 播放器",
+                                   "↑ ↓ Select     × Play     △ Delete     L1 R1 Page     ○ Back     □ Player")):
+            i18n::tr("× 确认   L1/△ 快退快进   □ 删当前歌   R1 歌词   ○ 关闭",
+                     "× Select   L1/△ Seek   □ Delete Track   R1 Lyrics   ○ Close"));
     }
     if(!w.flipping)show_cover_faces(b,w,!browser,has_art);
     char crumb[160];
     if(browser)std::snprintf(crumb,sizeof crumb,"Play POD   /   %.100s",model.controls[0].value_text);
     else if(model.total_play_minutes>=60)
-        std::snprintf(crumb,sizeof crumb,"Play POD   ·   累计听歌 %u小时%u分",
+        std::snprintf(crumb,sizeof crumb,i18n::tr("Play POD   ·   累计听歌 %u小时%u分","Play POD   ·   Played %uh %um"),
             unsigned(model.total_play_minutes/60),unsigned(model.total_play_minutes%60));
-    else std::snprintf(crumb,sizeof crumb,"Play POD   ·   累计听歌 %u分钟",unsigned(model.total_play_minutes));
+    else std::snprintf(crumb,sizeof crumb,i18n::tr("Play POD   ·   累计听歌 %u分钟","Play POD   ·   Played %um"),unsigned(model.total_play_minutes));
     b.set_text(w.breadcrumb,crumb);
 
     // Lyrics (back of the cover card).
     {
         const bool has_line=model.lyric_line[0]!=0;
         const char* line=has_line?model.lyric_line:
-            model.lyrics_state==1?"正在在线搜索歌词…":
-            model.lyrics_state==2?(model.lyric_next[0]?"…":"歌词已加载"):
-            model.lyrics_state==3?"未找到当前歌曲的同步歌词":
-            "开始播放歌曲后将在此显示歌词";
+            model.lyrics_state==1?i18n::tr("正在在线搜索歌词…","Searching for lyrics..."):
+            model.lyrics_state==2?(model.lyric_next[0]?"…":i18n::tr("歌词已加载","Lyrics loaded")):
+            model.lyrics_state==3?i18n::tr("未找到当前歌曲的同步歌词","No synced lyrics found"):
+            i18n::tr("开始播放歌曲后将在此显示歌词","Play a track to show synced lyrics");
         const char* previous=has_line?model.lyric_previous:"";
         const char* next=model.lyrics_state==2?model.lyric_next:"";
         const float avail=w.lyric_bounds.w-48;
@@ -637,6 +667,8 @@ inline void focus_provider_control(oui::Builder& b,const providers::ProviderCard
     b.set_visible(w.lyrics_ring,selected==SlotLyrics);
     b.set_visible(w.phone_ring,selected==SlotPhone);
     b.set_visible(w.settings_ring,selected==SlotSettings);
+    b.set_visible(w.delete_ring,selected==SlotDelete);
+    (void)b.set_tint(w.delete_bg,selected==SlotDelete?oui::Color{0.45f,0.12f,0.15f,0.98f}:p.surface);
     (void)b.set_tint(w.settings_bg,selected==SlotSettings?p.selected:p.surface);
     (void)b.set_tint(w.phone_bg,selected==SlotPhone?p.selected:p.surface);
     (void)b.set_tint(w.lyrics_bg,selected==SlotLyrics?p.selected:p.surface);

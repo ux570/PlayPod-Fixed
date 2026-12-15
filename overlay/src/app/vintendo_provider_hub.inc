@@ -62,6 +62,32 @@ void sync_card(Builder& b){
     if(count&&selected>=count)selected=count-1;
     if(!widgets.browser_view)player_selected=selected;
     ui::focus_provider_control(b,model,widgets,selected,palette);
+    // Keep delete-confirmation prompts visible across 250ms periodic refreshes.
+    const auto now=overlay::now_ms();
+    if(widgets.browser_view&&delete_confirm_until&&now<=delete_confirm_until&&
+       delete_confirm_slot==selected&&selected<model.control_count){
+        if(widgets.now_label){
+            char warn[200]{};
+            std::snprintf(warn,sizeof warn,vintendo::i18n::tr(
+                "⚠ 再按一次 △ 确认永久删除：%.60s（移动光标取消）",
+                "⚠ Press △ again to delete: %.60s (move cursor to cancel)"),model.controls[selected].label);
+            b.set_text(widgets.now_label,warn);
+        }
+        if(selected<ui::kBrowserRows){
+            (void)b.set_tint(widgets.browser_bg[selected],{0.48f,0.12f,0.15f,0.98f});
+            (void)b.set_tint(widgets.browser_ring[selected],{1.0f,0.35f,0.35f,0.98f});
+        }
+    }else if(!widgets.browser_view&&player_delete_until&&now<=player_delete_until){
+        if(widgets.status){
+            b.set_text(widgets.status,vintendo::i18n::tr("⚠ 再按一次确认永久删除当前歌曲","⚠ Press again to delete current track"));
+            if(widgets.status_ring)(void)b.set_tint(widgets.status_ring,{1.0f,0.35f,0.35f,0.95f});
+        }
+        if(widgets.delete_text)b.set_text(widgets.delete_text,vintendo::i18n::tr("确认删除?","Confirm?"));
+        if(widgets.delete_bg)(void)b.set_tint(widgets.delete_bg,{0.65f,0.14f,0.18f,1.0f});
+        if(widgets.delete_ring)b.set_visible(widgets.delete_ring,true);
+    }else if(!widgets.browser_view&&widgets.delete_text){
+        b.set_text(widgets.delete_text,vintendo::i18n::tr("✕ 删除","✕ Delete"));
+    }
 }
 
 void sync_visualizer(Builder& b){
@@ -102,26 +128,46 @@ void sync_settings(Builder& b){
     if(answered&&!settings_panel.loaded)ui::settings::load(settings_panel,saved);
     ui::settings::render(b,settings_panel,saved,answered,palette);
 }
-// The artwork is added after the panel was built, so it would show through.
+// Hide underlying player widgets so nothing can obscure the settings overlay on first paint.
 void open_settings(Builder& b){
     ui::settings::open(settings_panel);music_provider.client.share_watch(true);
-    if(widgets.artwork)b.set_visible(widgets.artwork,false);
-    if(widgets.art_placeholder)b.set_visible(widgets.art_placeholder,false);
-    if(widgets.text_layer)b.set_visible(widgets.text_layer,false);
-    for(void* bar:widgets.visualizer_bars)if(bar)b.set_visible(bar,false);
+    ui::for_player_widgets(widgets,[&](void* x){if(x)b.set_visible(x,false);});
+    for(void* x:{widgets.artwork,widgets.art_placeholder,widgets.artwork_frame,widgets.art_ring,
+                 widgets.text_layer,widgets.progress_track,widgets.progress_fill,widgets.progress_knob,
+                 widgets.time_left,widgets.time_right,widgets.lyrics_ring,widgets.phone_ring,
+                 widgets.settings_ring,widgets.delete_ring})if(x)b.set_visible(x,false);
+    for(unsigned i=0;i<ui::kTransport;i++)if(widgets.transport_ring[i])b.set_visible(widgets.transport_ring[i],false);
+    for(unsigned i=0;i<ui::kSettings;i++){
+        if(widgets.row_bg[i])b.set_visible(widgets.row_bg[i],false);
+        if(widgets.row_ring[i])b.set_visible(widgets.row_ring[i],false);
+    }
     sync_settings(b);
     card_dirty.store(true,std::memory_order_release);
 }
 void close_settings(Builder& b){
     ui::settings::close(settings_panel);music_provider.client.share_watch(false);
     if(widgets.text_layer)b.set_visible(widgets.text_layer,true);
+    widgets.laid_out=false; // force full layout + language refresh when returning to player
     sync_settings(b);refresh(b);
+}
+
+void trigger_player_delete(Builder& b){
+    if(!(model.duration_ms||(model.control_count>ui::SlotPlay&&model.controls[ui::SlotPlay].enabled)))return;
+    const auto now=overlay::now_ms();
+    if(player_delete_until&&now<=player_delete_until){
+        player_delete_until=0;
+        (void)run("delete-current",0,true);
+    }else{
+        player_delete_until=now+4500;
+    }
+    refresh(b);
 }
 
 // × on the focused control.
 void press(Builder& b){
     if(selected>=model.control_count)return;
     const auto& c=model.controls[selected];
+    if(!std::strcmp(c.id,"delete-current")){trigger_player_delete(b);return;}
     if(!std::strcmp(c.id,"lyrics")){ui::flip_cover(widgets);refresh(b);return;}
     if(!std::strcmp(c.id,"phone")){open_phone_panel(b);return;}
     if(!std::strcmp(c.id,"settings")||(!std::strcmp(c.id,"browse-smb")&&music_provider.client.share_off())){open_settings(b);return;}
@@ -143,10 +189,13 @@ void player_horizontal(int direction,Builder& b){
             selected=transport_column=static_cast<unsigned>(next);
         refresh(b);return;
     }
-    if(selected==ui::SlotLyrics||selected==ui::SlotPhone||selected==ui::SlotSettings){
-        // Left to right: Settings, Phone, Lyrics.
-        selected=direction<0?(selected==ui::SlotLyrics?ui::SlotPhone:ui::SlotSettings):
-            (selected==ui::SlotSettings?ui::SlotPhone:ui::SlotLyrics);
+    if(selected==ui::SlotLyrics||selected==ui::SlotPhone||selected==ui::SlotSettings||selected==ui::SlotDelete){
+        // Left to right: Delete, Settings, Phone, Lyrics.
+        static constexpr unsigned order[4]{ui::SlotDelete,ui::SlotSettings,ui::SlotPhone,ui::SlotLyrics};
+        int pos=3;
+        for(int i=0;i<4;i++)if(order[i]==selected){pos=i;break;}
+        const int next=pos+direction;
+        if(next>=0&&next<4)selected=order[next];
         refresh(b);return;
     }
     const auto& c=model.controls[selected];
@@ -182,21 +231,17 @@ void page(bool forward,Builder& b){
 void browser_pad(std::uint32_t down,Builder& b){
     const unsigned count=ui::selectable_count(model);
     if(down&kTriangle){
+        if(down&kPadRepeat)return;
         if(selected<model.control_count&&!std::strcmp(model.controls[selected].id,"track-item")&&
            !std::strcmp(model.controls[selected].icon,"TRK")){
             const auto now=overlay::now_ms();
             if(delete_confirm_slot==selected&&now<=delete_confirm_until){
                 delete_confirm_slot=0xff;delete_confirm_until=0;
                 (void)run("delete-track",model.controls[selected].selected,true);
-                refresh(b);
             }else{
-                delete_confirm_slot=selected;delete_confirm_until=now+3500;
-                if(widgets.now_label){
-                    char warn[200]{};
-                    std::snprintf(warn,sizeof warn,"再按一次 △ 确认永久删除：%.60s（移动光标取消）",model.controls[selected].label);
-                    b.set_text(widgets.now_label,warn);
-                }
+                delete_confirm_slot=selected;delete_confirm_until=now+4500;
             }
+            refresh(b);
         }
         return;
     }
@@ -270,6 +315,7 @@ void reset(){
 }
 
 bool build(Builder& b){
+    vintendo::i18n::load_language();
     register_music_card();
     b.set_open(1,0x4000u|0x8000u);
     const float w=1180,h=850,x=(b.screen_width()-w)*.5f,y=(b.screen_height()-h)*.5f;
@@ -337,27 +383,13 @@ void on_pad(std::uint32_t down,float,float,Builder& b){
     }
     if(widgets.flipping)return;
     if(down&kSquare){
+        if(down&kPadRepeat)return;
         if(widgets.browser_view){(void)run("now-playing",0,false);refresh(b);}
         else if(widgets.lyrics_side)ui::flip_cover(widgets);
-        else if(model.duration_ms||(model.control_count>ui::SlotPlay&&model.controls[ui::SlotPlay].enabled)){
-            const auto now=overlay::now_ms();
-            if(player_delete_until&&now<=player_delete_until){
-                player_delete_until=0;
-                (void)run("delete-current",0,true);
-                refresh(b);
-            }else{
-                player_delete_until=now+3500;
-                if(widgets.status){
-                    char warn[160]{};
-                    std::snprintf(warn,sizeof warn,"再按一次 □ 确认永久删除当前歌曲");
-                    b.set_text(widgets.status,warn);
-                    if(widgets.status_ring)(void)b.set_tint(widgets.status_ring,{1.0f,0.35f,0.35f,0.95f});
-                }
-            }
-        }
+        else trigger_player_delete(b);
         return;
     }
-    player_delete_until=0;
+    if(!(down&kCross)||selected!=ui::SlotDelete)player_delete_until=0;
     if(!widgets.browser_view&&(down&kR1)){
         if(!(down&kPadRepeat)){ui::flip_cover(widgets);refresh(b);}
         return;

@@ -127,7 +127,7 @@ int main() {
     ProviderCardSnapshot snapshot{};
     assert(adapter.snapshot(snapshot));
     // Player order matches the card: lyrics, transport, then the settings rows.
-    assert(snapshot.control_count == 13);
+    assert(snapshot.control_count == 14);
     assert(std::strcmp(snapshot.controls[11].id, "phone") == 0);
     assert(std::strcmp(snapshot.controls[0].id, "lyrics") == 0);
     assert(std::strcmp(snapshot.controls[3].id, "playback") == 0);
@@ -183,7 +183,7 @@ int main() {
     std::snprintf(back.control_id, sizeof back.control_id, "back");
     assert(adapter.execute(back, result));
     assert(adapter.snapshot(snapshot));
-    assert(snapshot.control_count == 13);
+    assert(snapshot.control_count == 14);
     assert(std::strcmp(snapshot.controls[12].id, "settings") == 0);
     assert(std::strcmp(snapshot.controls[0].id, "lyrics") == 0);
     assert(std::strcmp(snapshot.controls[9].id, "browse-smb") == 0);
