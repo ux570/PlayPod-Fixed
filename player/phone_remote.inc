@@ -234,6 +234,22 @@ void phone_delete(int fd,const std::string& query){
     std::snprintf(payload.item_id,sizeof payload.item_id,"%s",id.c_str());
     phone_result(fd,apply_command(ipc::Operation::DeleteTrack,payload));
 }
+void phone_mkdir(int fd,const std::string& query){
+    std::string name=phone_param(query,"name");
+    while(!name.empty()&&(name.front()=='/'||name.front()==' '))name.erase(name.begin());
+    while(!name.empty()&&(name.back()=='/'||name.back()==' '))name.pop_back();
+    if(name.empty()||name.size()>160||!safe_relative_path(name.c_str(),name.size())){
+        phone_fail(fd,"400 Bad Request","文件夹名称无效");return;
+    }
+    for(std::size_t i=0;i<name.size();++i)if(static_cast<unsigned char>(name[i])<32||name[i]=='\\'){
+        phone_fail(fd,"400 Bad Request","文件夹名称包含非法字符");return;
+    }
+    const char* base=g_library_root[0]?g_library_root:"/data/vintendo-music/library";
+    const std::string full=std::string(base)+"/"+name;
+    if(!ensure_dir_recursive(full.c_str())){phone_fail(fd,"500 Internal Server Error","创建文件夹失败");return;}
+    pthread_mutex_lock(&g_mutex);g_library_refresh_pending=true;pthread_cond_broadcast(&g_changed);pthread_mutex_unlock(&g_mutex);
+    phone_json(fd,"{\"ok\":1}");
+}
 void phone_play(int fd,const std::string& query,PhoneFolder& cache){
     const std::string q=phone_param(query,"q"),id=phone_param(query,"id");
     ipc::Result result{};
@@ -288,6 +304,7 @@ void phone_handle(int fd,const std::string& head,PhoneFolder& cache){
     }else if(post&&path=="/api/cmd")phone_command(fd,query);
     else if(post&&path=="/api/play")phone_play(fd,query,cache);
     else if(post&&path=="/api/delete")phone_delete(fd,query);
+    else if(post&&path=="/api/mkdir")phone_mkdir(fd,query);
     else phone_fail(fd,"404 Not Found","Not found");
 }
 
@@ -373,8 +390,18 @@ bool phone_try_upload(PhoneConn& c,const std::string& head,const std::string& ta
         phone_fail(c.fd,"413 Payload Too Large","文件大小超出限制（最大 150MB）");return true;
     }
     const char* target_dir=g_library_root[0]?g_library_root:"/data/vintendo-music/library";
-    if(!phone_ensure_dir(target_dir)){phone_fail(c.fd,"500 Internal Server Error","无法创建曲库目录");return true;}
-    c.upload_dest=std::string(target_dir)+"/"+name;
+    std::string subdir=phone_param(query,"dir");
+    while(!subdir.empty()&&(subdir.front()=='/'||subdir.front()==' '))subdir.erase(subdir.begin());
+    while(!subdir.empty()&&(subdir.back()=='/'||subdir.back()==' '))subdir.pop_back();
+    std::string dest_dir=target_dir;
+    if(!subdir.empty()){
+        if(subdir.size()>160||!safe_relative_path(subdir.c_str(),subdir.size())){
+            phone_fail(c.fd,"400 Bad Request","目标文件夹无效");return true;
+        }
+        dest_dir+="/"+subdir;
+    }
+    if(!phone_ensure_dir(dest_dir.c_str())){phone_fail(c.fd,"500 Internal Server Error","无法创建曲库目录");return true;}
+    c.upload_dest=dest_dir+"/"+name;
     c.upload_part=c.upload_dest+".part."+std::to_string(mono_ms());
     c.upload_fd=::open(c.upload_part.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0644);
     if(c.upload_fd<0){c.upload_part.clear();c.upload_dest.clear();phone_fail(c.fd,"500 Internal Server Error","无法创建目标文件");return true;}

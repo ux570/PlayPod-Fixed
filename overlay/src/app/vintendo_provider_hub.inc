@@ -106,10 +106,15 @@ void sync_settings(Builder& b){
 void open_settings(Builder& b){
     ui::settings::open(settings_panel);music_provider.client.share_watch(true);
     if(widgets.artwork)b.set_visible(widgets.artwork,false);
+    if(widgets.art_placeholder)b.set_visible(widgets.art_placeholder,false);
+    if(widgets.text_layer)b.set_visible(widgets.text_layer,false);
+    for(void* bar:widgets.visualizer_bars)if(bar)b.set_visible(bar,false);
     sync_settings(b);
+    card_dirty.store(true,std::memory_order_release);
 }
 void close_settings(Builder& b){
     ui::settings::close(settings_panel);music_provider.client.share_watch(false);
+    if(widgets.text_layer)b.set_visible(widgets.text_layer,true);
     sync_settings(b);refresh(b);
 }
 

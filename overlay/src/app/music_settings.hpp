@@ -115,6 +115,7 @@ inline void render(oui::Builder& b,Panel& s,const ShareSettings& saved,bool answ
                 example=!s.field[i-RowHost][0];
                 std::snprintf(value,sizeof value,"%s",example?examples[i-RowHost]:s.field[i-RowHost]);
             }
+            b.set_text(s.row_label[i],names[i]);
             b.set_text(s.row_value[i],value);
             b.set_text_style(s.row_value[i],20,example?0:1,example||(field&&!s.enabled)?p.faint:p.text,2);
             b.set_text_style(s.row_label[i],20,1,field&&!s.enabled?p.faint:p.text,0);

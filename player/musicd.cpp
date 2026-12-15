@@ -2006,6 +2006,14 @@ void* vmt_server_main(void*) {
     }
     return nullptr;
 }
+bool ensure_dir_recursive(const char* dir) {
+    if(!dir||!dir[0])return false;
+    char path[512];std::snprintf(path,sizeof path,"%s",dir);
+    for(char* p=path+1;*p;++p){
+        if(*p=='/'){*p=0;if(::mkdir(path,0755)&&errno!=EEXIST)return false;*p='/';}
+    }
+    return ::mkdir(path,0755)==0||errno==EEXIST;
+}
 bool ensure_runtime_root() {
     struct stat st{};
     if (::lstat(g_runtime_root,&st)==0) return S_ISDIR(st.st_mode)&&!S_ISLNK(st.st_mode);
@@ -2228,6 +2236,9 @@ int main(int argc,char** argv) {
         struct stat log_st{};
         const bool rotate_log_file = (::stat(g_log_path, &log_st) == 0 && log_st.st_size > 512 * 1024);
         g_log=std::fopen(g_log_path, rotate_log_file ? "w" : "a");
+        const char* lib_dir = g_library_root[0] ? g_library_root : "/data/vintendo-music/library";
+        if(ensure_dir_recursive(lib_dir))log_line("local music library directory ready");
+        else log_line("warning: could not auto-create local music library directory");
     }
     load_radio_compatible_config();
     g_status.playback=ipc::Playback::Stopped; g_status.source=g_share.enabled?ipc::Source::Smb:ipc::Source::None;
