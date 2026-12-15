@@ -47,6 +47,8 @@ void fallback_model(){
     model.control_count=0;
 }
 
+void sync_settings(Builder& b);
+
 void sync_card(Builder& b){
     const bool was_browser=widgets.browser_view;
     model={};
@@ -55,7 +57,9 @@ void sync_card(Builder& b){
         if(!widgets.artwork)widgets.artwork=b.add_image(widgets.art_image_bounds,model.artwork.uri);
         else (void)b.set_image(widgets.artwork,model.artwork.uri);
     }else if(widgets.artwork)(void)b.set_image(widgets.artwork,"");
+    const bool first_layout=!widgets.laid_out;
     ui::sync_provider_card(b,model,widgets,palette);
+    if(first_layout&&!settings_panel.open)sync_settings(b);
     // Entering a list starts on its first item; returning restores the player focus.
     if(widgets.browser_view!=was_browser)selected=widgets.browser_view?1:player_selected;
     const unsigned count=ui::selectable_count(model);
@@ -69,8 +73,8 @@ void sync_card(Builder& b){
         if(widgets.now_label){
             char warn[200]{};
             std::snprintf(warn,sizeof warn,vintendo::i18n::tr(
-                "⚠ 再按一次 △ 确认永久删除：%.60s（移动光标取消）",
-                "⚠ Press △ again to delete: %.60s (move cursor to cancel)"),model.controls[selected].label);
+                "请再按一次 △ 确认永久删除：%.60s（移动光标取消）",
+                "Press △ again to delete: %.60s (move cursor to cancel)"),model.controls[selected].label);
             b.set_text(widgets.now_label,warn);
         }
         if(selected<ui::kBrowserRows){
@@ -79,14 +83,14 @@ void sync_card(Builder& b){
         }
     }else if(!widgets.browser_view&&player_delete_until&&now<=player_delete_until){
         if(widgets.status){
-            b.set_text(widgets.status,vintendo::i18n::tr("⚠ 再按一次确认永久删除当前歌曲","⚠ Press again to delete current track"));
+            b.set_text(widgets.status,vintendo::i18n::tr("请再按一次确认永久删除当前歌曲","Press again to delete current track"));
             if(widgets.status_ring)(void)b.set_tint(widgets.status_ring,{1.0f,0.35f,0.35f,0.95f});
         }
         if(widgets.delete_text)b.set_text(widgets.delete_text,vintendo::i18n::tr("确认删除?","Confirm?"));
         if(widgets.delete_bg)(void)b.set_tint(widgets.delete_bg,{0.65f,0.14f,0.18f,1.0f});
         if(widgets.delete_ring)b.set_visible(widgets.delete_ring,true);
     }else if(!widgets.browser_view&&widgets.delete_text){
-        b.set_text(widgets.delete_text,vintendo::i18n::tr("✕ 删除","✕ Delete"));
+        b.set_text(widgets.delete_text,vintendo::i18n::tr("删除","Delete"));
     }
 }
 
@@ -142,9 +146,11 @@ void open_settings(Builder& b){
         if(widgets.row_ring[i])b.set_visible(widgets.row_ring[i],false);
     }
     sync_settings(b);
+    settings_panel.first_open_kick=true;
     card_dirty.store(true,std::memory_order_release);
 }
 void close_settings(Builder& b){
+    settings_panel.first_open_kick=false;
     ui::settings::close(settings_panel);music_provider.client.share_watch(false);
     if(widgets.text_layer)b.set_visible(widgets.text_layer,true);
     widgets.laid_out=false; // force full layout + language refresh when returning to player
@@ -323,7 +329,6 @@ bool build(Builder& b){
     if(!card_registry.snapshot("vintendo-music",model))fallback_model();
     if(!ui::build_provider_card(b,model,{x,y,w,h},widgets,palette))return false;
     if(!ui::settings::build(b,{x,y,w,h},settings_panel,palette))return false;
-    sync_settings(b); // hidden
     b.set_visible(nullptr,false);
     return true;
 }
@@ -339,7 +344,18 @@ void on_text(const char*,Builder&){}
 void on_chat(const char*,Builder&){}
 void on_tick(std::uint64_t,Builder& b){
     if(!shown)return;
-    if(settings_panel.open){if(card_dirty.exchange(false,std::memory_order_acq_rel)&&!settings_panel.keyboard)sync_settings(b);return;}
+    if(settings_panel.open){
+        if(settings_panel.first_open_kick){
+            settings_panel.first_open_kick=false;
+            // Force a PUI visibility transition on first open so labels/panels commit without needing close+reopen.
+            settings_panel.open=false;sync_settings(b);
+            settings_panel.open=true;sync_settings(b);
+            b.set_visible(nullptr,false);b.set_visible(nullptr,true);
+            return;
+        }
+        if(card_dirty.exchange(false,std::memory_order_acq_rel)&&!settings_panel.keyboard)sync_settings(b);
+        return;
+    }
     const auto now=overlay::now_ms();
     if(player_delete_until&&now>player_delete_until){player_delete_until=0;card_dirty.store(true,std::memory_order_release);}
     if(delete_confirm_until&&now>delete_confirm_until){delete_confirm_slot=0xff;delete_confirm_until=0;card_dirty.store(true,std::memory_order_release);}

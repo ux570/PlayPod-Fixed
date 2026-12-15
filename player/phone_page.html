@@ -139,7 +139,7 @@ function show(){
  $('t1').textContent=time(s.dur||0);
  $('shuffle').classList.toggle('on',!!s.shuffle);$('shuffle').setAttribute('aria-pressed',!!s.shuffle);
  $('repeat').classList.toggle('on',!!s.repeat);$('repeat').querySelector('i').textContent=s.repeat===2?'1':'';
- $('repeat').setAttribute('aria-label','循环模式 '+['关闭','列表循环','单曲循环'][s.repeat||0]);
+ $('repeat').setAttribute('aria-label','循环模式 '+['顺序播放','列表循环','单曲循环'][s.repeat||0]);
  if(performance.now()>hold){fill($('vol'),s.vol);$('volt').textContent=s.vol+'%';}
  $('lp').textContent=s.prev||'';$('ln').textContent=s.next||'';
  $('lc').textContent=s.line||(s.lyrics===1?'正在搜索歌词…':s.lyrics===3?'未找到同步歌词':s.lyrics===2?'♪':'开始播放歌曲后显示歌词');

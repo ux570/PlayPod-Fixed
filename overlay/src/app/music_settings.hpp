@@ -39,7 +39,7 @@ struct Panel {
     void* key_bg[4*kCols+kFunctions]{};void* key_label[4*kCols+kFunctions]{};void* key_highlight=nullptr;
     oui::Rect key_rect[4*kCols+kFunctions]{};
     // State.
-    bool open=false,loaded=false,dirty=false,keyboard=false;
+    bool open=false,loaded=false,dirty=false,keyboard=false,first_open_kick=false;
     unsigned row=0,key_row=0,key_col=0,length=0;
     bool shift=false,symbol_page=false;
     char typing[128]{};

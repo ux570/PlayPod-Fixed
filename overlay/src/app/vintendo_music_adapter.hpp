@@ -758,8 +758,8 @@ public:
                 const bool now_playing=!folder&&current_browse==music::ipc::Operation::BrowseTracks&&
                     s.track_id[0]&&!std::strcmp(source.id,s.track_id);
                 if(folder)std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("文件夹","Folder"));
-                else if(now_playing&&source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,i18n::tr("▶ 正在播放 · %.30s","▶ Now Playing · %.30s"),source.subtitle);
-                else if(now_playing)std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("▶ 正在播放","▶ Now Playing"));
+                else if(now_playing&&source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,i18n::tr("[播放中] · %.30s","[Playing] · %.30s"),source.subtitle);
+                else if(now_playing)std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("[播放中]","[Playing]"));
                 else if(source.subtitle[0])std::snprintf(row.value_text,sizeof row.value_text,"%.42s",source.subtitle);
                 else std::snprintf(row.value_text,sizeof row.value_text,"%s",i18n::tr("歌曲","Track"));
                 // Thumbnail: a folder's cached cover (see ipc::folder_art_key),
@@ -826,9 +826,9 @@ public:
             auto repeat_menu=[&](CardControl& c){
                 set(c,ControlKind::Menu,"repeat",i18n::tr("循环模式","Repeat"));c.enabled=available;
                 c.selected=static_cast<std::uint8_t>(s.repeat);c.item_count=3;
-                std::snprintf(c.items[0],sizeof c.items[0],"%s",i18n::tr("关闭","Off"));
-                std::snprintf(c.items[1],sizeof c.items[1],"%s",i18n::tr("列表循环","All"));
-                std::snprintf(c.items[2],sizeof c.items[2],"%s",i18n::tr("单曲循环","One"));
+                std::snprintf(c.items[0],sizeof c.items[0],"%s",i18n::tr("顺序播放","Sequential"));
+                std::snprintf(c.items[1],sizeof c.items[1],"%s",i18n::tr("列表循环","Repeat All"));
+                std::snprintf(c.items[2],sizeof c.items[2],"%s",i18n::tr("单曲循环","Repeat One"));
             };
             repeat_menu(out.controls[5]);
             auto& volume=out.controls[6];

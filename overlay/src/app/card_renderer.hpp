@@ -333,7 +333,7 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     b.set_text(out.lyrics_text,i18n::tr("歌词","Lyrics"));
     b.set_text(out.phone_text,i18n::tr("手机","Phone"));
     b.set_text(out.settings_text,i18n::tr("设置","Settings"));
-    b.set_text(out.delete_text,i18n::tr("✕ 删除","✕ Delete"));
+    b.set_text(out.delete_text,i18n::tr("删除","Delete"));
     b.set_text(out.spectrum_caption,i18n::tr("实时音频频谱","LIVE SPECTRUM"));
     b.set_text(out.lyric_title,i18n::tr("同步歌词","SYNCED LYRICS"));
     b.set_text(out.format_label,i18n::tr("48 kHz  ·  立体声","48 kHz  ·  Stereo"));
@@ -517,7 +517,7 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     b.set_text(w.volume_value,c[SlotVolume].value_text);
     // Repeat / shuffle / views.
     const auto& rp=c[SlotRepeatRow];
-    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:i18n::tr("关闭","Off"));
+    b.set_text(w.repeat_value,rp.selected<rp.item_count?rp.items[rp.selected]:i18n::tr("顺序播放","Sequential"));
     const bool shuffle=c[SlotShuffleRow].checked;
     (void)b.set_tint(w.switch_track,shuffle?p.accent:oui::Color{0.22f,0.27f,0.42f,1.0f});
     b.set_rect(w.switch_knob,{w.switch_bounds.x+(shuffle?36.0f:4.0f),w.switch_bounds.y+4,22,22});
@@ -570,7 +570,7 @@ inline void sync_provider_card(oui::Builder& b,const providers::ProviderCardSnap
         b.set_text(w.lyrics_text,i18n::tr("歌词","Lyrics"));
         b.set_text(w.phone_text,i18n::tr("手机","Phone"));
         b.set_text(w.settings_text,i18n::tr("设置","Settings"));
-        b.set_text(w.delete_text,i18n::tr("✕ 删除","✕ Delete"));
+        b.set_text(w.delete_text,i18n::tr("删除","Delete"));
         b.set_text(w.spectrum_caption,i18n::tr("实时音频频谱","LIVE SPECTRUM"));
         b.set_text(w.lyric_title,i18n::tr("同步歌词","SYNCED LYRICS"));
         b.set_text(w.format_label,i18n::tr("48 kHz  ·  立体声","48 kHz  ·  Stereo"));
