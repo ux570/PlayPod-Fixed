@@ -57,8 +57,8 @@ inline bool build(oui::Builder& b,const oui::Rect& bounds,Panel& out,const Palet
     out=Panel{};out.bounds=bounds;
     const float W=bounds.w;
     auto at=[&](float x,float y,float w,float h){return oui::Rect{bounds.x+x,bounds.y+y,w,h};};
-    out.background=add_shape(b,bounds,"card",{0.030f,0.042f,0.085f,1.0f});
-    out.ring=add_shape(b,bounds,"card-ring",p.glow);
+    out.background=add_shape(b,bounds,"card",{0.036f,0.042f,0.056f,0.98f});
+    out.ring=add_shape(b,bounds,"card-ring",{0.74f,0.80f,0.90f,0.34f});
     out.divider=b.add_panel(at(24,118,W-48,1),p.line);
     for(unsigned i=0;i<kRows;i++){
         const auto r=at(40,132+i*72.0f,W-80,62);

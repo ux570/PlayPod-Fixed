@@ -18,17 +18,18 @@
 // text layer, so labels are never hidden under a later background.
 namespace vintendo::ui {
 struct Palette {
-    oui::Color background{0.022f,0.032f,0.068f,0.93f};
-    oui::Color surface{0.075f,0.105f,0.195f,0.96f};
-    oui::Color raised{0.050f,0.072f,0.142f,0.96f};
-    oui::Color disabled_surface{0.052f,0.066f,0.108f,0.92f};
-    oui::Color selected{0.075f,0.240f,0.500f,0.98f};
-    oui::Color text{0.97f,0.985f,1.0f,1.0f};
-    oui::Color muted{0.68f,0.76f,0.90f,1.0f};
-    oui::Color faint{0.44f,0.52f,0.68f,1.0f};
-    oui::Color accent{0.18f,0.68f,1.0f,1.0f};
-    oui::Color glow{0.32f,0.58f,1.0f,0.92f};
-    oui::Color line{0.22f,0.30f,0.48f,0.68f};
+    // Obsidian smoked glass aesthetic inspired by native PS5 Media / Apple Music dark UI.
+    oui::Color background{0.032f,0.036f,0.048f,0.95f};
+    oui::Color surface{0.090f,0.100f,0.126f,0.92f};
+    oui::Color raised{0.062f,0.070f,0.090f,0.94f};
+    oui::Color disabled_surface{0.056f,0.060f,0.074f,0.88f};
+    oui::Color selected{0.165f,0.220f,0.325f,0.96f};
+    oui::Color text{0.965f,0.975f,0.992f,1.0f};
+    oui::Color muted{0.640f,0.680f,0.755f,1.0f};
+    oui::Color faint{0.420f,0.455f,0.525f,1.0f};
+    oui::Color accent{0.440f,0.730f,1.0f,1.0f};
+    oui::Color glow{0.720f,0.790f,0.900f,0.34f};
+    oui::Color line{0.640f,0.700f,0.800f,0.15f};
     oui::Color white{1.0f,1.0f,1.0f,1.0f};
     oui::Color clear{0.0f,0.0f,0.0f,0.0f};
 };
@@ -137,10 +138,10 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     const float X=bounds.x,Y=bounds.y,W=bounds.w,H=bounds.h;
     auto at=[&](float x,float y,float w,float h){return oui::Rect{X+x,Y+y,w,h};};
 
-    // Frame: soft outer glow, rounded body, bright rim.
-    out.glow=add_shape(b,{X-7,Y-7,W+14,H+14},"card-ring",{p.glow.r,p.glow.g,p.glow.b,0.30f});
+    // Frame: subtle ambient halo, smoked glass body, hairline metallic rim.
+    out.glow=add_shape(b,{X-7,Y-7,W+14,H+14},"card-ring",{0.68f,0.76f,0.90f,0.10f});
     out.background=add_shape(b,bounds,"card",p.background);
-    out.ring=add_shape(b,bounds,"card-ring",p.glow);
+    out.ring=add_shape(b,bounds,"card-ring",{0.74f,0.80f,0.90f,0.32f});
     if(!out.background)return false;
     out.logo=add_icon(b,at(30,20,24,24),"note",p.accent);
     out.divider=b.add_panel(at(24,64,W-48,1),p.line);
@@ -156,9 +157,9 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.settings_bg=add_shape(b,out.settings_button,"pill-126",p.surface);
     out.settings_ring=add_shape(b,out.settings_button,"pill-126-ring",p.accent);
     out.settings_icon=add_icon(b,{out.settings_button.x+16,out.settings_button.y+10,22,22},"settings",p.muted);
-    out.delete_button=at(W-572,14,126,42);
-    out.delete_bg=add_shape(b,out.delete_button,"pill-126",p.surface);
-    out.delete_ring=add_shape(b,out.delete_button,"pill-126-ring",{1.0f,0.40f,0.40f,0.95f});
+    out.delete_button=at(W-574,14,126,42);
+    out.delete_bg=add_shape(b,out.delete_button,"pill-126",{0.19f,0.085f,0.105f,0.88f});
+    out.delete_ring=add_shape(b,out.delete_button,"pill-126-ring",{0.96f,0.42f,0.46f,0.92f});
 
     // Now playing.
     out.art_bounds=at(40,84,268,260);
@@ -166,28 +167,27 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     out.placeholder_bounds={out.art_bounds.x+74,out.art_bounds.y+70,120,120};
     out.artwork_frame=b.add_panel(out.art_image_bounds,p.surface);
     out.art_placeholder=add_icon(b,out.placeholder_bounds,"note",p.faint);
-    out.art_ring=add_shape(b,out.art_bounds,"art-ring",p.glow);
+    out.art_ring=add_shape(b,out.art_bounds,"art-ring",{0.78f,0.84f,0.92f,0.28f});
     out.status_pill=add_shape(b,at(338,176,340,40),"pill-340",p.raised);
-    out.status_ring=add_shape(b,at(338,176,340,40),"pill-340-ring",{p.glow.r,p.glow.g,p.glow.b,0.75f});
+    out.status_ring=add_shape(b,at(338,176,340,40),"pill-340-ring",{0.72f,0.78f,0.88f,0.30f});
     out.status_icon=add_icon(b,at(358,186,20,20),"play",p.accent);
     out.format_pill=add_shape(b,at(690,176,196,40),"pill-196",p.raised);
-    out.format_ring=add_shape(b,at(690,176,196,40),"pill-196-ring",{p.glow.r,p.glow.g,p.glow.b,0.75f});
-    out.format_icon=add_icon(b,at(708,186,20,20),"now",p.accent);
+    out.format_ring=add_shape(b,at(690,176,196,40),"pill-196-ring",{0.72f,0.78f,0.88f,0.22f});
+    out.format_icon=add_icon(b,at(708,186,20,20),"now",p.muted);
     out.visualizer_bounds=at(338,246,W-378,76);
     {
         const float gap=6.0f,bar_w=(out.visualizer_bounds.w-gap*23.0f)/24.0f;
         for(unsigned i=0;i<24;i++){
-            // Cyan -> blue -> violet -> magenta, as in the mockup.
+            // Refined monochrome ice-white -> platinum-blue -> soft-indigo gradient.
             const float t=static_cast<float>(i)/23.0f;
-            const oui::Color color=t<0.5f?oui::Color{0.05f+0.15f*t,0.85f-0.9f*t,1.0f,0.96f}:
-                oui::Color{0.12f+1.6f*(t-0.5f),0.40f-0.5f*(t-0.5f),1.0f-0.35f*(t-0.5f),0.96f};
+            const oui::Color color{0.78f-0.36f*t, 0.88f-0.22f*t, 0.99f-0.06f*t, 0.82f-0.14f*t};
             out.visualizer_bars[i]=b.add_panel({out.visualizer_bounds.x+i*(bar_w+gap),
                 out.visualizer_bounds.y+out.visualizer_bounds.h-4.0f,bar_w,4.0f},color);
             if(!out.visualizer_bars[i])return false;
         }
     }
     out.progress_bounds=at(408,342,W-544,6);
-    out.progress_track=b.add_panel(out.progress_bounds,{0.20f,0.25f,0.40f,1.0f});
+    out.progress_track=b.add_panel(out.progress_bounds,{0.24f,0.27f,0.34f,0.85f});
     out.progress_fill=b.add_panel({out.progress_bounds.x,out.progress_bounds.y,0,6},p.accent);
     out.progress_knob=add_shape(b,{out.progress_bounds.x-9,out.progress_bounds.y-6,18,18},"disc",p.white);
 
@@ -220,8 +220,8 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     }
 
     // Settings list.
-    out.list_bg=add_shape(b,at(34,474,W-68,326),"panel",{0.045f,0.062f,0.120f,0.98f});
-    out.list_ring=add_shape(b,at(34,474,W-68,326),"panel-ring",{p.glow.r,p.glow.g,p.glow.b,0.45f});
+    out.list_bg=add_shape(b,at(34,474,W-68,326),"panel",{0.055f,0.062f,0.080f,0.94f});
+    out.list_ring=add_shape(b,at(34,474,W-68,326),"panel-ring",{0.72f,0.78f,0.88f,0.20f});
     {
         static const char* icons[kSettings]{"volume","repeat","shuffle","folder","library"};
         for(unsigned i=0;i<kSettings;i++){
@@ -293,7 +293,7 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
         void* l=b.add_label(out.text_layer,rel(out,r),"");
         if(l)b.set_text_style(l,size,weight,color,align);return l;
     };
-    out.breadcrumb=label(at(66,20,W-650,26),15,1,{0.50f,0.68f,1.0f,1.0f},0);
+    out.breadcrumb=label(at(66,20,W-650,26),15,1,{0.70f,0.78f,0.90f,1.0f},0);
     out.lyrics_text=label({out.lyrics_button.x+46,out.lyrics_button.y+7,74,28},15,1,p.text,0);
     out.phone_text=label({out.phone_button.x+46,out.phone_button.y+7,74,28},15,1,p.text,0);
     out.settings_text=label({out.settings_button.x+44,out.settings_button.y+7,78,28},15,1,p.text,0);
@@ -342,8 +342,8 @@ inline bool build_provider_card(oui::Builder& b,const providers::ProviderCardSna
     for(unsigned i=0;i<kSettings;i++)b.set_text(out.row_label[i],(i18n::is_english()?row_names_en:row_names_zh)[i]);
     // QR panel, above everything else.
     const oui::Rect modal=at((W-560)*0.5f,110,560,570);
-    out.modal_bg=add_shape(b,modal,"modal",{0.045f,0.065f,0.130f,1.0f});
-    out.modal_ring=add_shape(b,modal,"modal-ring",p.glow);
+    out.modal_bg=add_shape(b,modal,"modal",{0.042f,0.048f,0.064f,0.98f});
+    out.modal_ring=add_shape(b,modal,"modal-ring",{0.74f,0.80f,0.90f,0.34f});
     out.modal_qr=add_icon(b,{modal.x+116,modal.y+104,328,328},"phone",p.white);
     out.modal_layer=b.add_panel(modal,p.clear);
     if(!out.modal_bg||!out.modal_qr||!out.modal_layer)return false;
@@ -487,13 +487,13 @@ inline void sync_player(oui::Builder& b,const providers::ProviderCardSnapshot& m
     const bool playing=m.control_count>SlotPlay&&c[SlotPlay].checked;
     const bool is_paused=std::strstr(m.status,"已暂停")!=nullptr||std::strstr(m.status,"Paused")!=nullptr;
     const bool is_error=std::strstr(m.status,"不可用")!=nullptr||std::strstr(m.status,"无法")!=nullptr||std::strstr(m.status,"Unavailable")!=nullptr||std::strstr(m.status,"Error")!=nullptr;
-    const oui::Color state_color=is_error?oui::Color{1.0f,0.38f,0.38f,1.0f}:
-        playing?oui::Color{0.20f,0.88f,0.62f,1.0f}:
-        is_paused?oui::Color{1.0f,0.74f,0.28f,1.0f}:p.accent;
+    const oui::Color state_color=is_error?oui::Color{0.96f,0.42f,0.44f,1.0f}:
+        playing?oui::Color{0.26f,0.84f,0.62f,1.0f}:
+        is_paused?oui::Color{0.96f,0.76f,0.38f,1.0f}:p.accent;
     char path[128];
     asset_path("icon",playing?"play":"pause",path,sizeof path);(void)b.set_image(w.status_icon,path);
     (void)b.set_tint(w.status_icon,state_color);
-    (void)b.set_tint(w.status_ring,{state_color.r,state_color.g,state_color.b,0.78f});
+    (void)b.set_tint(w.status_ring,{state_color.r,state_color.g,state_color.b,0.46f});
     // Transport icons and states.
     asset_path("icon",playing?"pause":"play",path,sizeof path);
     if(std::strcmp(path,w.transport_paths[2])&&b.set_image(w.transport_icon[2],path))
@@ -668,7 +668,7 @@ inline void focus_provider_control(oui::Builder& b,const providers::ProviderCard
     b.set_visible(w.phone_ring,selected==SlotPhone);
     b.set_visible(w.settings_ring,selected==SlotSettings);
     b.set_visible(w.delete_ring,selected==SlotDelete);
-    (void)b.set_tint(w.delete_bg,selected==SlotDelete?oui::Color{0.45f,0.12f,0.15f,0.98f}:p.surface);
+    (void)b.set_tint(w.delete_bg,selected==SlotDelete?oui::Color{0.52f,0.13f,0.17f,0.98f}:oui::Color{0.19f,0.085f,0.105f,0.88f});
     (void)b.set_tint(w.settings_bg,selected==SlotSettings?p.selected:p.surface);
     (void)b.set_tint(w.phone_bg,selected==SlotPhone?p.selected:p.surface);
     (void)b.set_tint(w.lyrics_bg,selected==SlotLyrics?p.selected:p.surface);
@@ -676,8 +676,8 @@ inline void focus_provider_control(oui::Builder& b,const providers::ProviderCard
     for(unsigned i=0;i<kTransport;i++){
         const unsigned slot=SlotShuffle+i;const bool focused=selected==slot;
         b.set_visible(w.transport_ring[i],focused||slot==SlotPlay);
-        (void)b.set_tint(w.transport_ring[i],focused?p.white:p.accent);
-        (void)b.set_tint(w.transport_bg[i],focused?p.selected:p.surface);
+        (void)b.set_tint(w.transport_ring[i],focused?p.white:oui::Color{0.72f,0.80f,0.92f,0.42f});
+        (void)b.set_tint(w.transport_bg[i],focused?p.selected:(slot==SlotPlay?oui::Color{0.13f,0.155f,0.21f,0.96f}:p.surface));
         const bool lit=(slot==SlotShuffle&&c[SlotShuffle].checked)||(slot==SlotRepeat&&c[SlotRepeat].selected!=0);
         (void)b.set_tint(w.transport_icon[i],!c[slot].enabled?p.faint:lit?p.accent:p.text);
     }

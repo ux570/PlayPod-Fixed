@@ -1714,45 +1714,86 @@ int queue_folder_tracks(const std::vector<LibraryTrack>& tracks,const char* id){
     }
     return -4;
 }
-void load_prefs(){
-    char path[384];std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
-    FILE* file=std::fopen(path,"r");if(!file)return;
+struct PrefsData {
+    bool valid=false,has_volume=false,has_shuffle=false,has_repeat=false,has_track=false,has_total=false;
+    std::uint8_t volume=50,shuffle=0;
+    ipc::Repeat repeat=ipc::Repeat::Off;
+    char last_track[512]{};
+    std::uint64_t total_play_sec=0;
+};
+PrefsData read_prefs_file(const char* path){
+    PrefsData d{};
+    FILE* file=std::fopen(path,"r");if(!file)return d;
     char line[600];
     while(std::fgets(line,sizeof line,file)){
         line[std::strcspn(line,"\r\n")]=0;
         if(!std::strncmp(line,"volume=",7)){
             const unsigned long v=std::strtoul(line+7,nullptr,10);
-            const std::uint8_t clamped=v>100?100:static_cast<std::uint8_t>(v);
-            g_status.independent_volume=clamped;
-            g_volume_atomic.store(clamped,std::memory_order_relaxed);
+            d.volume=v>100?100:static_cast<std::uint8_t>(v);d.has_volume=d.valid=true;
         }else if(!std::strncmp(line,"shuffle=",8)){
-            g_status.shuffle=std::atoi(line+8)!=0?1:0;
+            d.shuffle=std::atoi(line+8)!=0?1:0;d.has_shuffle=d.valid=true;
         }else if(!std::strncmp(line,"repeat=",7)){
             const unsigned long r=std::strtoul(line+7,nullptr,10);
-            if(r<=static_cast<unsigned>(ipc::Repeat::One))g_status.repeat=static_cast<ipc::Repeat>(r);
+            if(r<=static_cast<unsigned>(ipc::Repeat::One)){d.repeat=static_cast<ipc::Repeat>(r);d.has_repeat=d.valid=true;}
         }else if(!std::strncmp(line,"last_track=",11)){
-            std::snprintf(g_last_track,sizeof g_last_track,"%.511s",line+11);
+            std::snprintf(d.last_track,sizeof d.last_track,"%.511s",line+11);d.has_track=d.valid=true;
         }else if(!std::strncmp(line,"total_play_sec=",15)){
-            const std::uint64_t sec=std::strtoull(line+15,nullptr,10);
-            g_total_play_sec.store(sec,std::memory_order_relaxed);
-            const std::uint64_t mins=sec/60ULL;
-            const std::uint16_t packed=mins>65535ULL?65535u:static_cast<std::uint16_t>(mins);
-            g_status.reserved[0]=static_cast<std::uint8_t>(packed&0xffu);
-            g_status.reserved[1]=static_cast<std::uint8_t>((packed>>8)&0xffu);
+            d.total_play_sec=std::strtoull(line+15,nullptr,10);d.has_total=d.valid=true;
         }
     }
     std::fclose(file);
+    return d;
+}
+bool write_prefs_file(const char* path,const char* content,std::size_t len){
+    const std::string tmp=std::string(path)+".new";
+    FILE* file=std::fopen(tmp.c_str(),"wb");if(!file)return false;
+    bool ok=std::fwrite(content,1,len,file)==len && std::fflush(file)==0;
+    if(ok)(void)::fsync(fileno(file));
+    if(std::fclose(file)!=0)ok=false;
+    if(!ok||std::rename(tmp.c_str(),path)!=0){(void)::unlink(tmp.c_str());return false;}
+    return true;
+}
+void load_prefs(){
+    char primary_path[384],backup_path[392];
+    std::snprintf(primary_path,sizeof primary_path,"%s/prefs.conf",g_runtime_root);
+    std::snprintf(backup_path,sizeof backup_path,"%s/prefs.conf.bak",g_runtime_root);
+    const PrefsData a=read_prefs_file(primary_path),b=read_prefs_file(backup_path);
+    const PrefsData& src=a.valid?a:b;
+    if(!src.valid)return;
+    if(src.has_volume){g_status.independent_volume=src.volume;g_volume_atomic.store(src.volume,std::memory_order_relaxed);}
+    if(src.has_shuffle)g_status.shuffle=src.shuffle;
+    if(src.has_repeat)g_status.repeat=src.repeat;
+    if(src.has_track)std::snprintf(g_last_track,sizeof g_last_track,"%.511s",src.last_track);
+    const std::uint64_t best_sec=(a.has_total&&b.has_total)?std::max(a.total_play_sec,b.total_play_sec):
+        (a.has_total?a.total_play_sec:(b.has_total?b.total_play_sec:0ULL));
+    if(a.has_total||b.has_total){
+        g_total_play_sec.store(best_sec,std::memory_order_relaxed);
+        const std::uint64_t mins=best_sec/60ULL;
+        const std::uint16_t packed=mins>65535ULL?65535u:static_cast<std::uint16_t>(mins);
+        g_status.reserved[0]=static_cast<std::uint8_t>(packed&0xffu);
+        g_status.reserved[1]=static_cast<std::uint8_t>((packed>>8)&0xffu);
+    }
+    if(!a.valid&&b.valid)log_line("Recovered prefs.conf from backup after unclean shutdown");
 }
 void save_prefs(std::uint8_t volume,std::uint8_t shuffle,ipc::Repeat repeat,const char* last_track){
     if(g_offline)return;
-    char path[384],tmp[400];
+    static pthread_mutex_t prefs_mutex=PTHREAD_MUTEX_INITIALIZER;
+    char path[384],bak[392],content[768];
     std::snprintf(path,sizeof path,"%s/prefs.conf",g_runtime_root);
-    std::snprintf(tmp,sizeof tmp,"%s.new",path);
-    FILE* file=std::fopen(tmp,"wb");if(!file)return;
+    std::snprintf(bak,sizeof bak,"%s/prefs.conf.bak",g_runtime_root);
     const unsigned long long total_sec=static_cast<unsigned long long>(g_total_play_sec.load(std::memory_order_relaxed));
-    const bool ok=std::fprintf(file,"volume=%u\nshuffle=%u\nrepeat=%u\nlast_track=%s\ntotal_play_sec=%llu\n",
-        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat),last_track?last_track:"",total_sec)>0;
-    if(std::fclose(file)!=0||!ok||std::rename(tmp,path)!=0)(void)::unlink(tmp);
+    const int n=std::snprintf(content,sizeof content,"volume=%u\nshuffle=%u\nrepeat=%u\nlast_track=%s\ntotal_play_sec=%llu\n",
+        unsigned(volume),unsigned(shuffle),static_cast<unsigned>(repeat),last_track?last_track:"",total_sec);
+    if(n<=0||static_cast<std::size_t>(n)>=sizeof content)return;
+    pthread_mutex_lock(&prefs_mutex);
+    if(write_prefs_file(path,content,static_cast<std::size_t>(n))){
+        static std::uint64_t last_bak_ms=0;
+        const std::uint64_t now=mono_ms();
+        if(!last_bak_ms||now-last_bak_ms>=30000ULL){
+            if(write_prefs_file(bak,content,static_cast<std::size_t>(n)))last_bak_ms=now;
+        }
+    }
+    pthread_mutex_unlock(&prefs_mutex);
 }
 // One playback/library command, from the TV card (VMT1) or a phone.
 ipc::Result apply_command(ipc::Operation op,const ipc::Request& payload){
