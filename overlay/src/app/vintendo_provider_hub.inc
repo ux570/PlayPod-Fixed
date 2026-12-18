@@ -332,6 +332,7 @@ bool build(Builder& b){
 
 void on_gesture(Gesture g,Builder& b){
     shown=g==Gesture::ForcedClose?false:!shown;
+    player_delete_until=0;delete_confirm_until=0;delete_confirm_slot=0xff;
     if(widgets.phone_open)ui::show_phone_panel(b,widgets,false);
     if(settings_panel.open)close_settings(b);
     b.set_capture(shown);b.set_visible(nullptr,shown);

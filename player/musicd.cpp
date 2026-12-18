@@ -505,6 +505,7 @@ void* library_main(void*){
         }
         if(g_stop.load()){pthread_mutex_unlock(&g_mutex);break;}
         const bool test=g_share_test_pending,refresh=g_library_refresh_pending||usb_changed;
+        const bool was_usb=g_status.source==ipc::Source::Usb;
         g_share_test_pending=g_library_refresh_pending=false;
         pthread_mutex_unlock(&g_mutex);
         if(test)test_share();
@@ -512,14 +513,21 @@ void* library_main(void*){
         if(watch_usb)last_usb=usb_signature();
         if(usb_changed)log_line("USB storage change detected; refreshing library automatically");
         refresh_library();
-        if(usb_changed){
-            // If the currently playing track was on a USB drive that was just removed, stop cleanly.
+        if(usb_changed&&was_usb){
+            // Check against the pre-refresh source because refresh_library() may have
+            // already updated g_status.source to Internal or None when the USB vanished.
             pthread_mutex_lock(&g_mutex);
-            if(g_status.source==ipc::Source::Usb&&
+            if(g_status.track_id[0]&&
                (g_status.playback==ipc::Playback::Playing||g_status.playback==ipc::Playback::Paused)){
                 bool still_present=false;
                 for(const auto& t:g_library)if(!std::strcmp(t.id,g_status.track_id)){still_present=true;break;}
-                if(!still_present){g_paused=false;g_play_requested=false;++g_track_generation;pthread_cond_broadcast(&g_changed);}
+                if(!still_present){
+                    g_paused=false;g_play_requested=false;++g_track_generation;
+                    g_status.title[0]=0;g_status.artist[0]=0;g_status.album[0]=0;g_status.track_id[0]=0;
+                    g_status.artwork_path[0]=0;g_status.duration_ms=0;g_status.position_ms=0;
+                    ++g_status.status_revision;
+                    pthread_cond_broadcast(&g_changed);
+                }
             }
             pthread_mutex_unlock(&g_mutex);
         }
