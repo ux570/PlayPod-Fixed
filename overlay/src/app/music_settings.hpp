@@ -39,7 +39,7 @@ struct Panel {
     void* key_bg[4*kCols+kFunctions]{};void* key_label[4*kCols+kFunctions]{};void* key_highlight=nullptr;
     oui::Rect key_rect[4*kCols+kFunctions]{};
     // State.
-    bool open=false,loaded=false,dirty=false,keyboard=false,first_open_kick=false;
+    bool open=false,loaded=false,dirty=false,keyboard=false;
     unsigned row=0,key_row=0,key_col=0,length=0;
     bool shift=false,symbol_page=false;
     char typing[128]{};
@@ -154,8 +154,8 @@ inline void render(oui::Builder& b,Panel& s,const ShareSettings& saved,bool answ
         const unsigned focused=key_index(s);
         if(focused==4*kCols&&s.shift)b.set_text_style(s.key_label[focused],20,1,p.text,1);
     }
-    // Apply visibility after text/styles are populated so PUI commits the first paint cleanly.
-    for(void* x:{s.background,s.ring,s.divider})b.set_visible(x,s.open);
+    // Apply visibility after text/styles are populated, enabling parent layer before children.
+    for(void* x:{s.background,s.ring,s.divider,s.layer,s.title,s.help,s.hint})b.set_visible(x,s.open);
     for(unsigned i=0;i<kRows;i++){
         b.set_visible(s.row_bg[i],list);
         b.set_visible(s.row_ring[i],list&&i==s.row);
@@ -164,7 +164,6 @@ inline void render(oui::Builder& b,Panel& s,const ShareSettings& saved,bool answ
     }
     b.set_visible(s.status,list);b.set_visible(s.field_bg,keys);b.set_visible(s.field_text,keys);b.set_visible(s.key_highlight,keys);
     for(unsigned i=0;i<4*kCols+kFunctions;i++){b.set_visible(s.key_bg[i],keys);b.set_visible(s.key_label[i],keys);}
-    for(void* x:{s.title,s.help,s.hint,s.layer})b.set_visible(x,s.open);
 }
 
 // Copies the saved settings in, once, when they arrive.

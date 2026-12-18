@@ -57,9 +57,7 @@ void sync_card(Builder& b){
         if(!widgets.artwork)widgets.artwork=b.add_image(widgets.art_image_bounds,model.artwork.uri);
         else (void)b.set_image(widgets.artwork,model.artwork.uri);
     }else if(widgets.artwork)(void)b.set_image(widgets.artwork,"");
-    const bool first_layout=!widgets.laid_out;
     ui::sync_provider_card(b,model,widgets,palette);
-    if(first_layout&&!settings_panel.open)sync_settings(b);
     // Entering a list starts on its first item; returning restores the player focus.
     if(widgets.browser_view!=was_browser)selected=widgets.browser_view?1:player_selected;
     const unsigned count=ui::selectable_count(model);
@@ -146,11 +144,9 @@ void open_settings(Builder& b){
         if(widgets.row_ring[i])b.set_visible(widgets.row_ring[i],false);
     }
     sync_settings(b);
-    settings_panel.first_open_kick=true;
-    card_dirty.store(true,std::memory_order_release);
+    card_dirty.store(false,std::memory_order_release);
 }
 void close_settings(Builder& b){
-    settings_panel.first_open_kick=false;
     ui::settings::close(settings_panel);music_provider.client.share_watch(false);
     if(widgets.text_layer)b.set_visible(widgets.text_layer,true);
     widgets.laid_out=false; // force full layout + language refresh when returning to player
@@ -329,6 +325,7 @@ bool build(Builder& b){
     if(!card_registry.snapshot("vintendo-music",model))fallback_model();
     if(!ui::build_provider_card(b,model,{x,y,w,h},widgets,palette))return false;
     if(!ui::settings::build(b,{x,y,w,h},settings_panel,palette))return false;
+    sync_settings(b); // hidden
     b.set_visible(nullptr,false);
     return true;
 }
@@ -345,14 +342,6 @@ void on_chat(const char*,Builder&){}
 void on_tick(std::uint64_t,Builder& b){
     if(!shown)return;
     if(settings_panel.open){
-        if(settings_panel.first_open_kick){
-            settings_panel.first_open_kick=false;
-            // Force a PUI visibility transition on first open so labels/panels commit without needing close+reopen.
-            settings_panel.open=false;sync_settings(b);
-            settings_panel.open=true;sync_settings(b);
-            b.set_visible(nullptr,false);b.set_visible(nullptr,true);
-            return;
-        }
         if(card_dirty.exchange(false,std::memory_order_acq_rel)&&!settings_panel.keyboard)sync_settings(b);
         return;
     }
@@ -382,6 +371,7 @@ void shutdown(){shown=false;}
 // Lists:  ↑/↓ rows (paging past the ends), ←/→ letter or page, L1/R1 page, × open, ○ back.
 // □ always returns to the player (from a list, or from the lyrics side).
 void on_pad(std::uint32_t down,float,float,Builder& b){
+    if(!down)return;
     if(settings_panel.open){
         const auto action=ui::settings::pad(settings_panel,down,(down&kPadRepeat)!=0,(down&kPadBack)!=0);
         if(action==ui::settings::Action::Close){close_settings(b);return;}
